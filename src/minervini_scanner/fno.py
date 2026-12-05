@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import csv
 import io
-import urllib.request
 from pathlib import Path
+
+from .nse import fetch_nse_text
 
 FNO_LOTS_URL = "https://nsearchives.nseindia.com/content/fo/fo_mktlots.csv"
 STOCK_SECTION_MARKER = "derivatives on individual securities"
@@ -36,11 +37,7 @@ def parse_lot_sizes(text: str) -> dict[str, int]:
 
 
 def download_lot_sizes(url: str = FNO_LOTS_URL, timeout: float = 30) -> dict[str, int]:
-    # NSE rejects requests without a browser-like user agent.
-    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        text = response.read().decode("utf-8", errors="replace")
-    lots = parse_lot_sizes(text)
+    lots = parse_lot_sizes(fetch_nse_text(url, timeout))
     if not lots:
         raise ValueError("NSE lot-size file contained no stock derivatives")
     return lots

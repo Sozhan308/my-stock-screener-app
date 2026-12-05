@@ -50,6 +50,10 @@ class ScannerConfig:
     hourly_hint: bool = True
 
 
+def is_liquid(price: float, avg_traded_value_cr: float, config: ScannerConfig) -> bool:
+    return avg_traded_value_cr >= config.min_traded_value_cr and price >= config.min_price
+
+
 @dataclass
 class _Analysed:
     symbol: str
@@ -106,10 +110,7 @@ class Scanner:
         closes = daily["Close"].dropna()
         if closes.empty:
             return False
-        return bool(
-            traded_value_cr(daily) >= self.config.min_traded_value_cr
-            and float(closes.iloc[-1]) >= self.config.min_price
-        )
+        return is_liquid(float(closes.iloc[-1]), traded_value_cr(daily), self.config)
 
     def scan(self, symbols: list[str], timeframe: Timeframe) -> list[ScanResult]:
         console.rule("[bold cyan]MINERVINI NSE SCANNER[/bold cyan]")
@@ -117,7 +118,8 @@ class Scanner:
         console.print(f"  [bold]Universe:[/bold] {len(symbols):,} symbols")
         console.print()
 
-        use_hourly = timeframe is Timeframe.FOUR_HOUR or self.config.hourly_hint
+        is_daily = timeframe is Timeframe.DAILY
+        use_hourly = not is_daily or self.config.hourly_hint
         self._refresh(symbols, "1d", "Updating daily bars")
 
         # Hourly bars (1H hint and 4H candles) are only fetched for liquid stocks, which keeps
@@ -127,14 +129,11 @@ class Scanner:
         if use_hourly:
             self._refresh([s for s in symbols if s in liquid], "1h", "Updating hourly bars")
 
-        presets = DAILY_PRESETS if timeframe is Timeframe.DAILY else FOUR_HOUR_PRESETS
+        presets = DAILY_PRESETS if is_daily else FOUR_HOUR_PRESETS
         raw: list[_Analysed] = []
         skipped = 0
-        min_periods = (
-            200 + self.config.slope_4h
-            if timeframe is Timeframe.FOUR_HOUR
-            else 200 + self.config.slope_daily
-        )
+        slope_periods = self.config.slope_daily if is_daily else self.config.slope_4h
+        min_periods = 200 + slope_periods
 
         with _progress() as progress:
             task = progress.add_task("[cyan]Analysing trend and setups", total=len(symbols))
@@ -151,7 +150,7 @@ class Scanner:
                     daily = daily_52_week_levels(daily)
                     raw_rs = weighted_momentum_score(daily)
 
-                    if timeframe is Timeframe.DAILY:
+                    if is_daily:
                         tf = daily.copy()
                     elif hourly is None or hourly.empty:
                         skipped += 1
@@ -184,10 +183,6 @@ class Scanner:
         ratings = percentile_ratings(
             {item.symbol: item.raw_rs for item in raw},
             reference={item.symbol for item in raw if item.symbol in liquid},
-        )
-
-        slope_periods = (
-            self.config.slope_daily if timeframe is Timeframe.DAILY else self.config.slope_4h
         )
 
         results: list[ScanResult] = []
@@ -344,10 +339,7 @@ def results_to_frame(
                 "F&O": item.lot_size is not None,
                 "Lot Size": item.lot_size,
                 "Avg Value (Cr)": round(item.avg_traded_value_cr, 2),
-                "Liquid": (
-                    item.avg_traded_value_cr >= config.min_traded_value_cr
-                    and item.price >= config.min_price
-                ),
+                "Liquid": is_liquid(item.price, item.avg_traded_value_cr, config),
             }
         )
 

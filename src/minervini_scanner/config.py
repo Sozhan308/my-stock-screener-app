@@ -9,7 +9,6 @@ class Settings(BaseSettings):
     output_dir: Path = Path("output")
     watchlist_db: Path = Path("data/watchlist.db")
     fno_file: Path = Path("data/fno_lots.csv")
-    default_timeframe: str = "daily"
     rs_threshold: float = 70.0
     min_score: int = 7
     # Pause between batched Yahoo Finance requests (seconds).

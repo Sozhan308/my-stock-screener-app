@@ -7,6 +7,7 @@ import {
   LineStyle,
   createChart,
   createSeriesMarkers,
+  type LineWidth,
   type SeriesMarker,
   type Time,
 } from "lightweight-charts";
@@ -87,12 +88,12 @@ function asTime(time: ChartTime): Time {
 }
 
 function volumeAverage(candles: Candle[], period = 50) {
-  const points: { time: Time; value: number }[] = [];
+  const points: { time: ChartTime; value: number }[] = [];
   let sum = 0;
   candles.forEach((candle, index) => {
     sum += candle.volume;
     if (index >= period) sum -= candles[index - period].volume;
-    if (index >= period - 1) points.push({ time: asTime(candle.time), value: sum / period });
+    if (index >= period - 1) points.push({ time: candle.time, value: sum / period });
   });
   return points;
 }
@@ -129,6 +130,25 @@ function drawChart(container: HTMLElement, data: ChartData) {
       : undefined,
   });
 
+  const addLine = (
+    points: { time: ChartTime; value: number }[],
+    options: { color: string; lineWidth?: LineWidth; lineStyle?: LineStyle },
+    pane = 0,
+  ) =>
+    chart
+      .addSeries(
+        LineSeries,
+        {
+          lineWidth: 1,
+          priceLineVisible: false,
+          lastValueVisible: false,
+          crosshairMarkerVisible: false,
+          ...options,
+        },
+        pane,
+      )
+      .setData(points.map((p) => ({ time: asTime(p.time), value: p.value })));
+
   const candles = chart.addSeries(CandlestickSeries, {
     upColor: "#26a69a",
     downColor: "#ef5350",
@@ -147,15 +167,7 @@ function drawChart(container: HTMLElement, data: ChartData) {
   );
 
   for (const [name, points] of Object.entries(data.lines)) {
-    chart
-      .addSeries(LineSeries, {
-        color: LINE_COLORS[name] ?? "#9aa5b1",
-        lineWidth: 1,
-        priceLineVisible: false,
-        lastValueVisible: false,
-        crosshairMarkerVisible: false,
-      })
-      .setData(points.map((p) => ({ time: asTime(p.time), value: p.value })));
+    addLine(points, { color: LINE_COLORS[name] ?? "#9aa5b1" });
   }
 
   const volume = chart.addSeries(
@@ -170,40 +182,20 @@ function drawChart(container: HTMLElement, data: ChartData) {
       color: c.close >= c.open ? "rgba(38,166,154,.55)" : "rgba(239,83,80,.55)",
     })),
   );
-  chart
-    .addSeries(
-      LineSeries,
-      {
-        color: "#5b8def",
-        lineWidth: 1,
-        priceLineVisible: false,
-        lastValueVisible: false,
-        crosshairMarkerVisible: false,
-      },
-      1,
-    )
-    .setData(volumeAverage(data.candles));
+  addLine(volumeAverage(data.candles), { color: "#5b8def" }, 1);
   chart.panes()[1]?.setHeight(90);
 
   const base = data.setup.base;
   const markers: SeriesMarker<Time>[] = [];
 
   if (base) {
-    const inBase = data.candles.filter((c) => order(c.time) >= order(base.start));
-    for (const [level, color] of [
-      [base.high, "rgba(242,201,76,.7)"],
-      [base.low, "rgba(242,201,76,.7)"],
-    ] as const) {
-      chart
-        .addSeries(LineSeries, {
-          color,
-          lineWidth: 1,
-          lineStyle: LineStyle.Dashed,
-          priceLineVisible: false,
-          lastValueVisible: false,
-          crosshairMarkerVisible: false,
-        })
-        .setData(inBase.map((c) => ({ time: asTime(c.time), value: level })));
+    const baseStart = order(base.start);
+    const inBase = data.candles.filter((c) => order(c.time) >= baseStart);
+    for (const level of [base.high, base.low]) {
+      addLine(
+        inBase.map((c) => ({ time: c.time, value: level })),
+        { color: "rgba(242,201,76,.7)", lineStyle: LineStyle.Dashed },
+      );
     }
 
     const swings = base.contractions.flatMap((c) => [
@@ -213,15 +205,7 @@ function drawChart(container: HTMLElement, data: ChartData) {
     const zigzag = swings.filter(
       (point, index) => index === 0 || order(point.time) > order(swings[index - 1].time),
     );
-    chart
-      .addSeries(LineSeries, {
-        color: "#f2c94c",
-        lineWidth: 2,
-        priceLineVisible: false,
-        lastValueVisible: false,
-        crosshairMarkerVisible: false,
-      })
-      .setData(zigzag.map((p) => ({ time: asTime(p.time), value: p.value })));
+    addLine(zigzag, { color: "#f2c94c", lineWidth: 2 });
 
     candles.createPriceLine({
       price: base.pivot,
@@ -272,9 +256,7 @@ function drawChart(container: HTMLElement, data: ChartData) {
   createSeriesMarkers(candles, markers);
   // Open zoomed on the base (plus some lead-in); older history stays reachable by scrolling.
   const total = data.candles.length;
-  const baseIndex = data.setup.base
-    ? data.candles.findIndex((c) => c.time === data.setup.base!.start)
-    : -1;
+  const baseIndex = base ? data.candles.findIndex((c) => c.time === base.start) : -1;
   const visible = baseIndex >= 0 ? Math.max(60, Math.round((total - baseIndex) * 1.6)) : 120;
   chart.timeScale().setVisibleLogicalRange({
     from: Math.max(0, total - visible),
@@ -296,9 +278,12 @@ export function StockChart({
 
   useEffect(() => {
     let ignore = false;
+    const controller = new AbortController();
     setData(null);
     setError(null);
-    fetch(`/api/chart/${encodeURIComponent(symbol)}?timeframe=${timeframe}`)
+    fetch(`/api/chart/${encodeURIComponent(symbol)}?timeframe=${timeframe}`, {
+      signal: controller.signal,
+    })
       .then(async (response) => {
         if (!response.ok) throw new Error((await response.json()).detail ?? "Chart failed");
         return response.json() as Promise<ChartData>;
@@ -311,6 +296,7 @@ export function StockChart({
       });
     return () => {
       ignore = true;
+      controller.abort();
     };
   }, [symbol, timeframe]);
 

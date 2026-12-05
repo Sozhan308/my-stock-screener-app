@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 
 import pandas as pd
@@ -11,7 +12,7 @@ from .data import complete_daily_from_hourly, resample_to_4h
 from .models import Timeframe
 from .setups import DAILY_PRESETS, FOUR_HOUR_PRESETS, detect_best_setup
 from .store import MarketDataStore, YahooBatchDownloader
-from .watchlist import WatchlistStore
+from .watchlist import WatchlistStore, normalize_symbol
 
 settings = get_settings()
 
@@ -34,25 +35,9 @@ app.add_middleware(
 
 def _load(timeframe: Timeframe) -> list[dict]:
     path = settings.output_dir / f"minervini_{timeframe.value}.csv"
-
     if not path.exists():
         return []
-
-    df = pd.read_csv(path)
-
-    # Convert NumPy/Pandas values into JSON-safe Python values.
-    records = df.where(pd.notna(df), None).to_dict(orient="records")
-
-    for record in records:
-        for key, value in list(record.items()):
-            if isinstance(value, bool):
-                continue
-            if isinstance(value, (int, float)):
-                continue
-            if hasattr(value, "item"):
-                record[key] = value.item()
-
-    return records
+    return json.loads(pd.read_csv(path).to_json(orient="records", double_precision=15))
 
 
 @app.get("/api/health")
@@ -73,26 +58,19 @@ def stocks(
     min_setup_score: int = Query(0, ge=0, le=100),  # noqa: B008
     liquid_only: bool = Query(False),  # noqa: B008
 ) -> dict:
-    rows = _load(timeframe)
-
-    if search:
-        search_upper = search.upper().strip()
-        rows = [row for row in rows if search_upper in str(row.get("Symbol", "")).upper()]
+    search_upper = search.upper().strip() if search else None
+    wanted = {stage.strip() for stage in stages.split(",") if stage.strip()} if stages else None
 
     rows = [
         row
-        for row in rows
-        if float(row.get("Score", 0) or 0) >= min_score
+        for row in _load(timeframe)
+        if (search_upper is None or search_upper in str(row.get("Symbol", "")).upper())
+        and float(row.get("Score", 0) or 0) >= min_score
         and float(row.get("RS Rating", 0) or 0) >= min_rs
         and float(row.get("Setup Score", 0) or 0) >= min_setup_score
+        and (wanted is None or row.get("Stage") in wanted)
+        and (not liquid_only or row.get("Liquid") is True)
     ]
-
-    if stages:
-        wanted = {stage.strip() for stage in stages.split(",") if stage.strip()}
-        rows = [row for row in rows if row.get("Stage") in wanted]
-
-    if liquid_only:
-        rows = [row for row in rows if row.get("Liquid") is True]
 
     return {
         "timeframe": timeframe.value,
@@ -107,7 +85,7 @@ def stock(
     timeframe: Timeframe = Query(Timeframe.DAILY),  # noqa: B008
 ) -> dict:
     rows = _load(timeframe)
-    symbol = symbol.upper()
+    symbol = normalize_symbol(symbol)
 
     for row in rows:
         if row.get("Symbol") == symbol:
@@ -117,8 +95,13 @@ def stock(
 
 
 CHART_CACHE_AGE = timedelta(hours=6)
-CHART_LINES = {"EMA10": ("ema", 10), "EMA20": ("ema", 20), "SMA50": ("sma", 50)}
-CHART_LINES |= {"SMA150": ("sma", 150), "SMA200": ("sma", 200)}
+CHART_LINES = {
+    "EMA10": ("ema", 10),
+    "EMA20": ("ema", 20),
+    "SMA50": ("sma", 50),
+    "SMA150": ("sma", 150),
+    "SMA200": ("sma", 200),
+}
 
 
 def _chart_time(value: pd.Timestamp, intraday: bool) -> str | int:
@@ -133,7 +116,7 @@ def chart(
     bars: int = Query(260, ge=60, le=1500),  # noqa: B008
 ) -> dict:
     """OHLCV, moving averages and the detected setup geometry for one symbol."""
-    symbol = symbol.upper().strip()
+    symbol = normalize_symbol(symbol)
     intraday = timeframe is Timeframe.FOUR_HOUR
 
     store = MarketDataStore(settings.data_dir, YahooBatchDownloader(pause=0))
@@ -229,7 +212,7 @@ def get_watchlist() -> dict:
 
 @app.post("/api/watchlist/{symbol}")
 def add_to_watchlist(symbol: str) -> dict:
-    symbol = symbol.upper().strip()
+    symbol = normalize_symbol(symbol)
 
     if not symbol:
         raise HTTPException(
@@ -247,7 +230,7 @@ def add_to_watchlist(symbol: str) -> dict:
 
 @app.delete("/api/watchlist/{symbol}")
 def remove_from_watchlist(symbol: str) -> dict:
-    symbol = symbol.upper().strip()
+    symbol = normalize_symbol(symbol)
 
     watchlist_store.remove(symbol)
 

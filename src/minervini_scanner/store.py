@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import time
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
+from itertools import batched
 from pathlib import Path
 from typing import Protocol
 
@@ -55,11 +56,6 @@ class Downloader(Protocol):
     ) -> dict[str, pd.DataFrame]: ...
 
 
-def _batches(items: list[str], size: int) -> Iterable[list[str]]:
-    for index in range(0, len(items), size):
-        yield items[index : index + size]
-
-
 def empty_bars() -> pd.DataFrame:
     return pd.DataFrame(columns=OHLCV, index=pd.DatetimeIndex([], name="Date"), dtype=float)
 
@@ -88,7 +84,7 @@ class YahooBatchDownloader:
         start: str | None = None,
     ) -> dict[str, pd.DataFrame]:
         result: dict[str, pd.DataFrame] = {}
-        for chunk in _batches(symbols, self.batch_size):
+        for chunk in batched(symbols, self.batch_size):
             tickers = [f"{symbol}{self.suffix}" for symbol in chunk]
             raw = yf.download(
                 tickers,

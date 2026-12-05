@@ -1,5 +1,11 @@
+from __future__ import annotations
+
 import sqlite3
 from pathlib import Path
+
+
+def normalize_symbol(symbol: str) -> str:
+    return symbol.upper().strip()
 
 
 class WatchlistStore:
@@ -31,7 +37,7 @@ class WatchlistStore:
         return [row["symbol"] for row in rows]
 
     def add(self, symbol: str) -> None:
-        symbol = symbol.upper().strip()
+        symbol = normalize_symbol(symbol)
 
         with self._connect() as connection:
             connection.execute(
@@ -40,7 +46,7 @@ class WatchlistStore:
             )
 
     def remove(self, symbol: str) -> None:
-        symbol = symbol.upper().strip()
+        symbol = normalize_symbol(symbol)
 
         with self._connect() as connection:
             connection.execute(
@@ -49,7 +55,7 @@ class WatchlistStore:
             )
 
     def contains(self, symbol: str) -> bool:
-        symbol = symbol.upper().strip()
+        symbol = normalize_symbol(symbol)
 
         with self._connect() as connection:
             row = connection.execute(

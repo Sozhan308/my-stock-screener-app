@@ -69,11 +69,11 @@ const ACTIONABLE = ["Breakout", "Ready", "Recent breakout"];
 const API = "/api";
 
 const VIEWS: { id: View; label: string; stages: string | null }[] = [
-  { id: "actionable", label: "Actionable setups", stages: "Breakout,Ready,Recent breakout" },
+  { id: "actionable", label: "Actionable setups", stages: ACTIONABLE.join(",") },
   {
     id: "setups",
     label: "All setups",
-    stages: "Breakout,Ready,Recent breakout,Forming,Extended,Failed",
+    stages: [...ACTIONABLE, "Forming", "Extended", "Failed"].join(","),
   },
   { id: "all", label: "All stocks", stages: null },
 ];
@@ -108,7 +108,7 @@ const SORT_COLUMNS: Record<SortKey, { field: keyof Stock; first: "asc" | "desc" 
   trend: { field: "Score", first: "desc" },
 };
 
-const STAGE_ORDER = ["Breakout", "Ready", "Recent breakout", "Forming", "Extended", "Failed"];
+const STAGE_ORDER = [...ACTIONABLE, "Forming", "Extended", "Failed"];
 
 function countBy(stocks: Stock[], pick: (stock: Stock) => string | null) {
   const counts: Record<string, number> = {};
@@ -271,7 +271,7 @@ function App() {
   }
 
   async function toggleWatchlist(symbol: string) {
-    const isSaved = watchlist.includes(symbol);
+    const isSaved = watchlistSet.has(symbol);
 
     const response = await fetch(
       `${API}/watchlist/${encodeURIComponent(symbol)}`,
@@ -327,9 +327,11 @@ function App() {
     void loadWatchlist();
   }, []);
 
-  const visibleStocks = showWatchlist
-    ? stocks.filter((stock) => watchlist.includes(stock.Symbol))
-    : stocks;
+  const watchlistSet = useMemo(() => new Set(watchlist), [watchlist]);
+  const visibleStocks = useMemo(
+    () => (showWatchlist ? stocks.filter((stock) => watchlistSet.has(stock.Symbol)) : stocks),
+    [showWatchlist, stocks, watchlistSet],
+  );
 
   const stageCounts = useMemo(() => countBy(visibleStocks, (s) => s.Stage), [visibleStocks]);
   const setupCounts = useMemo(() => countBy(visibleStocks, (s) => s.Setup), [visibleStocks]);
@@ -385,19 +387,18 @@ function App() {
   }
 
   const stats = useMemo(() => {
-    const count = (stage: string) => visibleStocks.filter((s) => s.Stage === stage).length;
     const avgRS =
       visibleStocks.length > 0
         ? visibleStocks.reduce((sum, s) => sum + s["RS Rating"], 0) / visibleStocks.length
         : 0;
 
     return {
-      breakout: count("Breakout"),
-      ready: count("Ready"),
-      recent: count("Recent breakout"),
+      breakout: stageCounts["Breakout"] ?? 0,
+      ready: stageCounts["Ready"] ?? 0,
+      recent: stageCounts["Recent breakout"] ?? 0,
       avgRS,
     };
-  }, [visibleStocks]);
+  }, [visibleStocks, stageCounts]);
 
   const viewLabel = showWatchlist
     ? "Watchlist"
@@ -666,18 +667,18 @@ function App() {
 
                         <button
                           className={`star-button ${
-                            watchlist.includes(stock.Symbol) ? "saved" : ""
+                            watchlistSet.has(stock.Symbol) ? "saved" : ""
                           }`}
                           onClick={() => toggleWatchlist(stock.Symbol)}
                           title={
-                            watchlist.includes(stock.Symbol)
+                            watchlistSet.has(stock.Symbol)
                               ? "Remove from watchlist"
                               : "Add to watchlist"
                           }
                         >
                           <Star
                             size={14}
-                            fill={watchlist.includes(stock.Symbol) ? "currentColor" : "none"}
+                            fill={watchlistSet.has(stock.Symbol) ? "currentColor" : "none"}
                           />
                         </button>
                       </div>
@@ -857,10 +858,10 @@ function App() {
             >
               <Star
                 size={16}
-                fill={watchlist.includes(selected.Symbol) ? "currentColor" : "none"}
+                fill={watchlistSet.has(selected.Symbol) ? "currentColor" : "none"}
               />
 
-              {watchlist.includes(selected.Symbol)
+              {watchlistSet.has(selected.Symbol)
                 ? "Remove from Watchlist"
                 : "Add to Watchlist"}
             </button>

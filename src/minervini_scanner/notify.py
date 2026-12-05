@@ -10,8 +10,10 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from .setups import ACTIONABLE_STAGES
+
 TELEGRAM_LIMIT = 4096
-ACTIONABLE = ("Breakout", "Ready", "Recent breakout")
+ACTIONABLE = tuple(stage.value for stage in ACTIONABLE_STAGES)
 
 
 @dataclass(frozen=True)

@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pandas as pd
 
+OHLCV_AGG = {"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}
+
 
 def load_symbols(path: Path) -> list[str]:
     df = pd.read_csv(path)
@@ -35,15 +37,7 @@ def resample_to_4h(hourly: pd.DataFrame) -> pd.DataFrame:
 
     result = (
         df.resample("4h", origin="start_day", offset="9h15min")
-        .agg(
-            {
-                "Open": "first",
-                "High": "max",
-                "Low": "min",
-                "Close": "last",
-                "Volume": "sum",
-            }
-        )
+        .agg(OHLCV_AGG)
         .dropna(subset=["Open", "High", "Low", "Close"])
     )
 
@@ -65,9 +59,7 @@ def complete_daily_from_hourly(daily: pd.DataFrame, hourly: pd.DataFrame | None)
     bars = hourly.set_axis(index)
     bars = bars[bars.index.dayofweek < 5]
 
-    sessions = bars.groupby(bars.index.normalize()).agg(
-        {"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}
-    )
+    sessions = bars.groupby(bars.index.normalize()).agg(OHLCV_AGG)
     sessions.index.name = daily.index.name
     if daily.empty:
         return sessions

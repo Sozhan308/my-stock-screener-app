@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import csv
 import io
-import urllib.request
 from pathlib import Path
+
+from .nse import fetch_nse_text
 
 EQUITY_LIST_URL = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
 REGULAR_SERIES = "EQ"
@@ -28,11 +29,7 @@ def parse_equity_list(text: str) -> list[str]:
 
 
 def download_equity_symbols(url: str = EQUITY_LIST_URL, timeout: float = 30) -> list[str]:
-    # NSE rejects requests without a browser-like user agent.
-    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        text = response.read().decode("utf-8", errors="replace")
-    symbols = parse_equity_list(text)
+    symbols = parse_equity_list(fetch_nse_text(url, timeout))
     if not symbols:
         raise ValueError("NSE equity list contained no EQ-series symbols")
     return symbols
