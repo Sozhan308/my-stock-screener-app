@@ -1,0 +1,89 @@
+# GitHub Pages (Jekyll) configuration for the documentation site.
+# Published at: https://sozhan308.github.io/my-stock-screener-app/
+
+title: My Stock Screener
+description: >-
+  NSE Minervini Trend Template scanner with Daily and 4H rally → contraction →
+  breakout setup detection, a FastAPI backend and a React dashboard.
+url: https://sozhan308.github.io
+baseurl: /my-stock-screener-app
+repository: Sozhan308/my-stock-screener-app
+
+remote_theme: just-the-docs/just-the-docs@v0.12.0
+
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default
+
+# Navigation
+nav_sort: case_insensitive
+search_enabled: true
+search:
+  heading_level: 2
+  previews: 3
+  preview_words_before: 5
+  preview_words_after: 10
+  rel_url: true
+  button: false
+  focus_shortcut_key: "k"
+heading_anchors: true
+enable_copy_code_button: true
+back_to_top: true
+back_to_top_text: Back to top
+
+# Links in the top-right corner
+aux_links:
+  "GitHub repository":
+    - "https://github.com/Sozhan308/my-stock-screener-app"
+aux_links_new_tab: true
+
+# "Edit this page" links
+gh_edit_link: true
+gh_edit_link_text: Edit this page on GitHub
+gh_edit_repository: https://github.com/Sozhan308/my-stock-screener-app
+gh_edit_branch: main
+gh_edit_source: docs
+gh_edit_view_mode: edit
+
+# Diagrams
+mermaid:
+  version: "9.1.6"
+
+# Callouts, e.g. {: .warning }
+callouts:
+  highlight:
+    color: yellow
+  important:
+    title: Important
+    color: blue
+  new:
+    title: New
+    color: green
+  note:
+    title: Note
+    color: purple
+  warning:
+    title: Warning
+    color: red
+
+plugins:
+  - jekyll-remote-theme
+  - jekyll-include-cache
+  - jekyll-seo-tag
+  - jekyll-sitemap
+  - jekyll-relative-links
+
+# Turn links such as [User guide](user-guide.md) into the rendered .html page.
+relative_links:
+  enabled: true
+  collections: false
+
+exclude:
+  - .sass-cache/
+  - .jekyll-cache/
+  - .jekyll-metadata
+  - vendor/
+  - Gemfile
+  - Gemfile.lock

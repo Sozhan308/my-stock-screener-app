@@ -1,6 +1,15 @@
+---
+title: Setup detection
+layout: default
+nav_order: 4
+description: >-
+  The rally → contraction → breakout detector: pipeline, presets, stages,
+  scoring and validation.
+---
+
 # Setup detection
 
-Source: [`src/minervini_scanner/setups.py`](../src/minervini_scanner/setups.py)
+Source: [`src/minervini_scanner/setups.py`](https://github.com/Sozhan308/my-stock-screener-app/blob/main/src/minervini_scanner/setups.py)
 
 The detector answers one question for every stock and timeframe: *is there a rally → tightening base → breakout setup, and where is it in its life cycle?* All lengths are counted in **bars**, so the same code runs on Daily, 4H and 1H candles with different presets.
 
@@ -62,7 +71,7 @@ Daily scans use *Daily VCP* + *Daily Power play*; 4H scans use *4H VCP*; both sc
 | Shakeout in the tightening part of the base | 5 |
 | Base depth ≤ 10% / ≤ 15% | 5 / 3 |
 
-The score ranks setups for review; it is not a probability of success. Backtesting (see the [roadmap](roadmap.md)) is planned to tune these weights.
+The score ranks setups for review; it is not a probability of success. Backtesting (see the [project & roadmap](project.md)) is planned to tune these weights.
 
 ## 5. Data handling
 

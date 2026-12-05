@@ -71,6 +71,14 @@ instance/
 # Sphinx documentation
 docs/_build/
 
+# Jekyll / GitHub Pages documentation site
+docs/_site/
+docs/.jekyll-cache/
+docs/.jekyll-metadata
+docs/Gemfile
+docs/Gemfile.lock
+docs/vendor/
+
 # PyBuilder
 .pybuilder/
 target/

@@ -1,3 +1,10 @@
+---
+title: Architecture
+layout: default
+nav_order: 5
+description: Components, data flow, Python and frontend modules, data files, API, CLI and automation.
+---
+
 # Architecture
 
 ## Overview
@@ -19,6 +26,17 @@ flowchart LR
 
 - **GitHub Actions** runs the scan every weekday evening, commits `output/*` and `data/fno_lots.csv`, and sends the Telegram digest. The Parquet cache is kept between runs with `actions/cache`.
 - **Locally**, the dashboard reads the committed CSVs. The chart endpoint reads the local Parquet cache and downloads a symbol on demand when its cache is missing or older than six hours.
+
+## Repository layout
+
+```text
+src/minervini_scanner/   Python package (scanner, setups, API, CLI)
+frontend/                React + TypeScript dashboard (Vite)
+docs/                    This GitHub Pages documentation site
+data/                    F&O list, watchlist DB and local OHLCV cache
+output/                  Latest scan results (CSV + XLSX)
+tests/                   Pytest suite
+```
 
 ## Python package `src/minervini_scanner/`
 
@@ -45,6 +63,8 @@ flowchart LR
 | `App.tsx` | Controls, views, table, tags, stock popup, watchlist |
 | `StockChart.tsx` | Annotated chart built with TradingView Lightweight Charts (v5): candles, volume pane, EMA10/20, SMA50/150/200, base lines, contraction zig-zag, pivot/stop lines, markers |
 | `styles.css` | Styling |
+
+The Vite dev server proxies `/api` to the FastAPI backend on port 8000. `npm run build` produces a static `dist/` directory that can be hosted anywhere, but the backend must still be reachable at `/api`.
 
 ## Data files
 
@@ -97,3 +117,19 @@ Environment variables with prefix `MINERVINI_` (or `.env`): `DATA_DIR`, `OUTPUT_
 |---|---|---|
 | `ci.yml` | push / PR to `main` | Ruff lint, Ruff format check, pytest |
 | `daily-scan.yml` | weekdays 12:30 UTC (18:00 IST), manual | restore Parquet cache → refresh F&O list (best effort) → `minervini update` → commit results → Telegram digest (best effort) |
+| `pages.yml` | push to `main` touching `docs/`, manual | build the `docs/` Jekyll site → deploy to GitHub Pages |
+
+## Documentation site
+
+The documentation is a Jekyll site using the [just-the-docs](https://just-the-docs.com/) theme. It is built from the `docs/` folder and deployed to GitHub Pages by `.github/workflows/pages.yml`.
+
+To enable it once, open **GitHub → Settings → Pages** and set **Source** to **GitHub Actions**. After that, every push that changes `docs/` redeploys the site. To preview locally you need Ruby and Bundler:
+
+```bash
+cd docs
+bundle init
+bundle add jekyll jekyll-remote-theme jekyll-include-cache jekyll-seo-tag jekyll-sitemap jekyll-relative-links
+bundle exec jekyll serve
+```
+
+The local preview runs at <http://127.0.0.1:4000/my-stock-screener-app/>. Generated files (`Gemfile`, `Gemfile.lock`, `_site/`, `.jekyll-cache/`) are git-ignored.

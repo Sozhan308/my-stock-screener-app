@@ -1,3 +1,10 @@
+---
+title: User guide
+layout: default
+nav_order: 3
+description: How to read the dashboard, the annotated chart, the Telegram digest and the watchlist.
+---
+
 # User guide
 
 This platform narrows the NSE universe down to the stocks that show the setup this project is built around:
@@ -5,6 +12,22 @@ This platform narrows the NSE universe down to the stocks that show the setup th
 > **A strong rally → a compression of a few days to a few months with two or three tightening swings → a breakout above the pivot.**
 
 Instead of opening every trend-template stock to check for a compression by eye, the scanner finds the base, measures each pullback, marks the pivot and stop, and ranks the stocks by how close and how clean the setup is. You review a short, ranked list and the annotated chart, then decide.
+
+## The Minervini trend template
+
+The scanner evaluates 9 conditions for every stock:
+
+1. Price > MA50
+2. Price > MA150
+3. Price > MA200
+4. MA50 > MA150
+5. MA150 > MA200
+6. MA200 rising
+7. Price ≥ 25% above the 52-week low
+8. Price ≤ 25% below the 52-week high
+9. Universe-relative RS rating ≥ threshold (default 70)
+
+The default candidate threshold is **7 / 9**: stocks scoring 7, 8 or 9 are shortlisted. The RS rating is a project-defined percentile within the liquid universe (50-day average traded value ≥ ₹5 Cr, price ≥ ₹30) and is **not** the proprietary IBD RS Rating.
 
 ## 1. The daily routine
 
@@ -22,7 +45,7 @@ uv run minervini api          # terminal 1: backend on http://127.0.0.1:8000
 cd frontend && npm run dev    # terminal 2: dashboard on http://localhost:5173
 ```
 
-See [Running the app](running-the-app.md) for first-time setup, running scans locally, configuration and troubleshooting.
+See [Getting started](getting-started.md) for first-time setup, running scans locally, configuration and troubleshooting.
 
 ## 2. The dashboard
 
@@ -106,7 +129,7 @@ Click a symbol to open the popup. The chart has a **Daily / 4H** toggle and show
 
 The chart setup is recomputed from the latest cached bars for the selected timeframe, so after a new session it can differ slightly from last night's table. Below the chart are all setup details (prior rally, base start, volume dry-up, final tightness, breakout volume, F&O lot size, 1H power play) and the trend-template checklist.
 
-**Reviewing a setup — suggested checklist**
+### Reviewing a setup — suggested checklist
 
 1. Is there a clear prior rally into the base?
 2. Do the pullbacks get smaller from left to right, and do the lows hold (or shake out and reclaim)?
@@ -131,7 +154,11 @@ Preview it locally without sending:
 uv run minervini notify --dry-run
 ```
 
-Send it manually: `TELEGRAM_BOT_TOKEN=… TELEGRAM_CHAT_ID=… uv run minervini notify`.
+Send it manually:
+
+```bash
+TELEGRAM_BOT_TOKEN=… TELEGRAM_CHAT_ID=… uv run minervini notify
+```
 
 ## 5. Watchlist
 

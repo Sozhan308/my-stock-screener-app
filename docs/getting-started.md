@@ -1,4 +1,11 @@
-# Running the app
+---
+title: Getting started
+layout: default
+nav_order: 2
+description: Install, run and configure the scanner and dashboard on your own machine.
+---
+
+# Getting started
 
 Step-by-step instructions for setting up and running the scanner and dashboard on your own machine (macOS / Linux).
 
@@ -25,7 +32,7 @@ cd ..
 
 The repository already contains:
 
-- `nse_symbols.csv` — the scan universe: every NSE EQ-series stock (~2,400), refreshed with `uv run minervini update-universe` (the nightly job does this too). Edit it only for a custom universe. (`nse_symbols.example.csv` is a 23-symbol list that is handy for a quick test: `uv run minervini scan --symbols-file nse_symbols.example.csv`.)
+- `nse_symbols.csv` — the scan universe: every NSE EQ-series stock (~2,400), refreshed with `uv run minervini update-universe` (the nightly job does this too). Edit it only for a custom universe. `nse_symbols.example.csv` is a 23-symbol list that is handy for a quick test: `uv run minervini scan --symbols-file nse_symbols.example.csv`.
 - `output/minervini_daily.csv` and `output/minervini_4h.csv` — the latest results from the nightly GitHub Actions scan, so the dashboard works without running a scan locally.
 - `data/fno_lots.csv` — F&O lot sizes.
 - `data/watchlist.db` — your watchlist.
@@ -40,7 +47,12 @@ Use two terminals, both in the repository folder.
 uv run minervini api
 ```
 
-It serves on <http://127.0.0.1:8000> and reloads automatically when Python files change. Check it with `curl http://127.0.0.1:8000/api/health` → `{"status":"ok"}`.
+It serves on <http://127.0.0.1:8000> and reloads automatically when Python files change. Check it with:
+
+```bash
+curl http://127.0.0.1:8000/api/health
+# {"status":"ok"}
+```
 
 **Terminal 2 — frontend (Vite + React):**
 
@@ -49,9 +61,10 @@ cd frontend
 npm run dev
 ```
 
-Open **<http://localhost:5173>** in the browser. (On macOS Vite listens on `localhost`, which may resolve to IPv6; use `localhost` rather than `127.0.0.1`.) The frontend forwards `/api` requests to the backend on port 8000, so both terminals must stay open.
+Open **<http://localhost:5173>** in the browser.
 
-Stop either one with `Ctrl+C`.
+{: .note }
+On macOS Vite listens on `localhost`, which may resolve to IPv6; use `localhost` rather than `127.0.0.1`. The frontend proxies `/api` requests to the backend on port 8000, so both terminals must stay open. Stop either one with `Ctrl+C`.
 
 ## 4. Everyday routine
 
@@ -79,7 +92,9 @@ make scan-4h                  # 4H only
 
 - **First run:** downloads ~5 years of daily and ~2 years of hourly bars for every symbol into `data/cache/` (git-ignored, ~320 MB for ~2,400 symbols; hourly bars are fetched only for liquid stocks). Takes about 4–5 minutes; later runs take 1–2 minutes.
 - **Later runs:** only the last few days are downloaded; a full Daily + 4H update takes about a minute.
-- Results are written to `output/`. These files are also updated by the nightly job, so if you run scans locally, discard your local `output/` changes before pulling (`git checkout -- output/`) to avoid merge conflicts. To keep local scans separate, write them elsewhere and point the API at that folder:
+- Results are written to `output/`. These files are also updated by the nightly job, so if you run scans locally, discard your local `output/` changes before pulling (`git checkout -- output/`) to avoid merge conflicts.
+
+To keep local scans separate, write them elsewhere and point the API at that folder:
 
 ```bash
 MINERVINI_OUTPUT_DIR=/tmp/scan-out uv run minervini update
@@ -88,20 +103,42 @@ MINERVINI_OUTPUT_DIR=/tmp/scan-out uv run minervini api
 
 Charts do not need a local scan: the first time you open a chart for a symbol, the backend downloads that symbol's history (about a second) and caches it.
 
-## 6. Other commands
+## 6. Frontend development
+
+From `frontend/`:
+
+```bash
+npm install     # first time only
+npm run dev     # Vite dev server on http://127.0.0.1:5173
+```
+
+The dev server proxies `/api` to the FastAPI backend on port 8000. Start the backend from the repository root with `uv run minervini api`.
+
+### Production build
+
+```bash
+cd frontend
+npm run build
+```
+
+The resulting `dist/` directory can be deployed to a static hosting service or served behind a reverse proxy. The frontend still needs the FastAPI backend at `/api`.
+
+## 7. Other commands
 
 | Command | What it does |
 |---|---|
+| `make install` | Install Python development dependencies (`uv sync --dev`) |
+| `make test` | Run the test suite |
+| `make check` | Lint, format check and tests (what CI runs) |
+| `make fix` | Auto-fix lint/format issues, then run tests |
 | `uv run minervini notify --dry-run` | Print the Telegram digest built from the current `output/` CSVs |
 | `TELEGRAM_BOT_TOKEN=… TELEGRAM_CHAT_ID=… uv run minervini notify` | Send the digest from your machine |
 | `uv run minervini journal-check trades.csv` | Replay the setup detector on past `symbol,date` rows (keep personal journals outside the repo) |
 | `uv run minervini update-fno` | Refresh `data/fno_lots.csv` from NSE |
 | `uv run minervini update-universe` | Refresh `nse_symbols.csv` with every NSE EQ-series stock |
-| `make check` | Lint, format check and tests (what CI runs) |
-| `make fix` | Auto-fix lint/format issues, then run tests |
 | `cd frontend && npm run build` | Type-check and build the dashboard |
 
-## 7. Configuration
+## 8. Configuration
 
 Settings can be overridden with environment variables (prefix `MINERVINI_`) or a `.env` file in the repository root:
 
@@ -117,16 +154,18 @@ MINERVINI_REQUEST_DELAY=0.5      # pause between Yahoo download batches (seconds
 
 `.env` is git-ignored. Never put the Telegram token in it if you might share the folder; use the GitHub secrets for the nightly job.
 
-## 8. GitHub Actions setup (one-time)
+## 9. GitHub Actions setup (one-time)
 
-1. Repository secrets for the Telegram digest:
+1. Add repository secrets for the Telegram digest:
+
    ```bash
    gh secret set TELEGRAM_BOT_TOKEN      # paste the token when prompted
    gh secret set TELEGRAM_CHAT_ID --body <your chat id>
    ```
+
 2. Run the scan on demand: **GitHub → Actions → Stock Market Scan → Run workflow**. Otherwise it runs on weekdays at 18:00 IST.
 
-## 9. Troubleshooting
+## 10. Troubleshooting
 
 | Problem | Fix |
 |---|---|
