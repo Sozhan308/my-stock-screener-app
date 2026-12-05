@@ -60,6 +60,17 @@ npm run dev                   # http://localhost:5173
 
 The nightly GitHub Actions job commits the latest scan results to `output/`, so the dashboard works without running a scan locally.
 
+### Dev container (optional)
+
+If you use VS Code or GitHub Codespaces, you can skip installing Python, uv and Node.js locally. Open the repository in the dev container (**Dev Containers: Reopen in Container**) and it provisions the toolchain, then runs `uv sync --dev` and `npm ci` inside the container automatically. Ports 8000 and 5173 are forwarded.
+
+Start the backend and dashboard from the container terminal with the same commands as above:
+
+```bash
+uv run minervini api
+npm --prefix frontend run dev
+```
+
 ### Run a scan manually
 
 ```bash

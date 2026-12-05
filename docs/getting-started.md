@@ -37,6 +37,12 @@ The repository already contains:
 - `data/fno_lots.csv` — F&O lot sizes.
 - `data/watchlist.db` — your watchlist.
 
+### Using a dev container (optional)
+
+If you use VS Code or GitHub Codespaces, skip the local prerequisites and setup above. Open the repository in the dev container (**Dev Containers: Reopen in Container**); it provides Python 3.12, uv and Node.js 22, then runs `uv sync --dev` and `npm ci` for you. Ports 8000 and 5173 are forwarded automatically.
+
+The rest of this guide works unchanged inside the container — run the commands from the container terminal.
+
 ## 3. Start the dashboard
 
 Use two terminals, both in the repository folder.
