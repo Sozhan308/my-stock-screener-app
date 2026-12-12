@@ -30,6 +30,7 @@ The documentation source lives in [`docs/`](docs/) and is published with GitHub 
 - Shakeout detection and a 1H power-play hint
 - Universe-relative RS ranking and liquidity flag
 - React dashboard with an annotated chart, search, filters and watchlist
+- Optional browser-local AI review and natural-language screening via WebLLM (desktop Chrome/Edge, no API keys)
 - CSV / Excel exports and a Telegram evening digest
 - Incremental local OHLCV cache and automated nightly scans via GitHub Actions
 
@@ -78,6 +79,15 @@ uv run minervini update       # Daily + 4H
 uv run minervini scan -t daily
 uv run minervini scan -t 4h
 ```
+
+### Local AI (optional)
+
+The dashboard can run a small model entirely in the browser with [WebLLM](https://github.com/mlc-ai/web-llm):
+
+- **AI review** in the stock popup explains the detected setup using only that row's numbers.
+- **AI screen** turns a plain-English request into validated filters.
+
+It requires desktop Chrome or Edge with WebGPU. The first use downloads about 1.6–3.8 GB depending on the selected model (default Qwen3.5 2B, ~2.2 GB; cached by the browser afterwards); stock data never leaves the browser. The AI screen has clickable example prompts and a model picker (fast, balanced, best quality). AI output is commentary only — it never changes stages, scores, CSV exports or alerts.
 
 ## Tech stack
 

@@ -98,6 +98,18 @@ These work on the rows already loaded by the controls above and need no new scan
 
   Within a group the chips are OR (Ready *or* Breakout); across groups they are AND (Power play **and** shakeout). **Clear filters** resets them. The counter at the right shows rows shown vs. loaded.
 
+### AI screen and advanced filters
+
+**AI screen** (above the screening-rules card) turns a plain-English request into filters. Examples:
+
+- "tight VCPs within 2% of pivot, dry-up below 0.7, F&O only"
+- "recent breakouts with a prior rally above 30% and risk under 5%"
+- "liquid power plays still forming on the 4H"
+
+The model runs locally in desktop Chrome or Edge with WebGPU; the first use downloads about 1.6–3.8 GB depending on the selected model. Use the **Try** chips as a starting point, then edit the text before applying. The **Model** picker trades download size for quality: Qwen2.5 1.5B is fastest, Qwen3.5 2B is the default, and Qwen3.5 4B is the strongest. The interpreted filters appear as chips above the table — review them before acting. **Clear AI screen** resets the AI-applied controls. The AI never changes the detector's stage or score.
+
+**Advanced filters** (inside the filter bar) add deterministic filters for maximum distance from the pivot, maximum risk, maximum volume dry-up, minimum contractions, minimum prior rally and F&O only.
+
 ### Stages
 
 | Stage | Meaning | Typical action |
@@ -128,6 +140,10 @@ Click a symbol to open the popup. The chart has a **Daily / 4H** toggle and show
 | Bottom pane | Volume with its 50-bar average |
 
 The chart setup is recomputed from the latest cached bars for the selected timeframe, so after a new session it can differ slightly from last night's table. Below the chart are all setup details (prior rally, base start, volume dry-up, final tightness, breakout volume, F&O lot size, 1H power play) and the trend-template checklist.
+
+### AI review (optional)
+
+The popup also has an **AI review** button. It sends the selected row's numbers — never the chart image — to a small model running in the browser and returns a short structured note: setup, confirmation, invalidation, risks and what to verify. Reviews are cached per symbol, timeframe and model until the row changes. It requires desktop Chrome or Edge with WebGPU, downloads about 1.6–3.8 GB depending on the selected model, and is commentary only: verify the chart, pivot and stop yourself.
 
 ### Reviewing a setup — suggested checklist
 

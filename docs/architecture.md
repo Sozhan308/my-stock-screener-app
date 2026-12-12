@@ -62,9 +62,19 @@ tests/                   Pytest suite
 |---|---|
 | `App.tsx` | Controls, views, table, tags, stock popup, watchlist |
 | `StockChart.tsx` | Annotated chart built with TradingView Lightweight Charts (v5): candles, volume pane, EMA10/20, SMA50/150/200, base lines, contraction zig-zag, pivot/stop lines, markers |
+| `AiFilter.tsx` | Natural-language screen; turns a request into validated filters |
+| `AiReview.tsx` | Optional local AI review inside the stock popup |
+| `llm/` | WebLLM worker and engine, prompts, filter schema/validation, streaming helpers |
+| `types.ts` | Shared frontend types and constants |
 | `styles.css` | Styling |
 
 The Vite dev server proxies `/api` to the FastAPI backend on port 8000. `npm run build` produces a static `dist/` directory that can be hosted anywhere, but the backend must still be reachable at `/api`.
+
+### Local AI
+
+`AiFilter.tsx` and `AiReview.tsx` use WebLLM (`@mlc-ai/web-llm`) to run a selectable instruct model in a Web Worker with WebGPU. The library is dynamically imported only when the user asks for AI help, so the initial dashboard bundle is unaffected. The default model is Qwen3.5 2B (~2.2 GB); users can pick Qwen2.5 1.5B (~1.6 GB) or Qwen3.5 4B (~3.8 GB). Models are cached by the browser after the first download. Qwen3 thinking is disabled per request so reviews stay concise and filters stay valid JSON.
+
+AI is browser-only and additive: it explains a scan row or converts a request into validated filters, but it never writes CSV/XLSX output, changes a stage or score, or runs in the nightly GitHub Actions job. The nightly digest and backtests therefore remain deterministic.
 
 ## Data files
 

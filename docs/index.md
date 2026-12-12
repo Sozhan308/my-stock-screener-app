@@ -54,6 +54,7 @@ On a typical day this narrows ~190 trend-template candidates down to roughly 30â
 ### Dashboard & automation
 
 - Interactive React dashboard with stock search and filtering
+- Optional browser-local AI review and natural-language screening (WebLLM, desktop Chrome/Edge)
 - Candidate details, checklist and personal watchlist
 - TradingView chart links
 - CSV and Excel exports

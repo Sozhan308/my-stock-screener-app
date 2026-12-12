@@ -6,67 +6,23 @@ import {
   SlidersHorizontal,
   Star,
 } from "lucide-react";
+import { AiFilter } from "./AiFilter";
+import { AiReview } from "./AiReview";
+import { ErrorBoundary } from "./ErrorBoundary";
+import { describeFilter, type NlFilter } from "./llm/filters";
 import { StockChart, type ChartTimeframe } from "./StockChart";
-
-type Timeframe = "daily" | "4h";
-type View = "actionable" | "setups" | "all";
-
-type Stock = {
-  Symbol: string;
-  Timeframe: string;
-  Price: number;
-  MA50: number;
-  MA150: number;
-  MA200: number;
-  "MA200 slope %": number;
-  "52W High": number;
-  "52W Low": number;
-  "% Above 52W Low": number;
-  "% Below 52W High": number;
-  "RS Rating": number;
-  Score: number;
-  TradingView: string;
-  "P > MA50": boolean;
-  "P > MA150": boolean;
-  "P > MA200": boolean;
-  "MA50 > MA150": boolean;
-  "MA150 > MA200": boolean;
-  "MA200 Rising": boolean;
-  "25% Above 52W Low": boolean;
-  "Within 25% 52W High": boolean;
-  "RS > Threshold": boolean;
-  Stage: string | null;
-  Setup: string | null;
-  "Setup Score": number | null;
-  Pivot: number | null;
-  Stop: number | null;
-  "Risk %": number | null;
-  "% From Pivot": number | null;
-  "Entry Zone": string | null;
-  "Base Start": string | null;
-  "Base Bars": number | null;
-  "Base Depth %": number | null;
-  "Prior Rally %": number | null;
-  Contractions: string | null;
-  Shakeout: string | null;
-  "Volume Dry-up": number | null;
-  "Tightness %": number | null;
-  "Breakout Date": string | null;
-  "Breakout Volume x": number | null;
-  "Setup Notes": string | null;
-  "1H Stage": string | null;
-  "1H Pivot": number | null;
-  "1H % From Pivot": number | null;
-  "1H Setup Score": number | null;
-  "F&O": boolean | null;
-  "Lot Size": number | null;
-  "Avg Value (Cr)": number | null;
-  Liquid: boolean | null;
-};
-
-const ACTIONABLE = ["Breakout", "Ready", "Recent breakout"];
-
-const API = "/api";
+import {
+  ACTIONABLE,
+  API,
+  SORT_COLUMNS,
+  STAGE_ORDER,
+  contractionCount,
+  numberOrNull,
+  type SortKey,
+  type Stock,
+  type Timeframe,
+  type View,
+} from "./types";
 
 const VIEWS: { id: View; label: string; stages: string | null }[] = [
   { id: "actionable", label: "Actionable setups", stages: ACTIONABLE.join(",") },
@@ -96,19 +52,6 @@ const SETUP_RULES: Record<Timeframe, string[]> = {
     "Use with the Daily view to time entries",
   ],
 };
-
-type SortKey = "setupScore" | "risk" | "fromPivot" | "rs" | "trend";
-
-// `first` is the direction of the first click: best value on top.
-const SORT_COLUMNS: Record<SortKey, { field: keyof Stock; first: "asc" | "desc" }> = {
-  setupScore: { field: "Setup Score", first: "desc" },
-  risk: { field: "Risk %", first: "asc" },
-  fromPivot: { field: "% From Pivot", first: "desc" },
-  rs: { field: "RS Rating", first: "desc" },
-  trend: { field: "Score", first: "desc" },
-};
-
-const STAGE_ORDER = [...ACTIONABLE, "Forming", "Extended", "Failed"];
 
 function countBy(stocks: Stock[], pick: (stock: Stock) => string | null) {
   const counts: Record<string, number> = {};
@@ -245,10 +188,18 @@ function App() {
   const [minSetupScore, setMinSetupScore] = useState(0);
   const [liquidOnly, setLiquidOnly] = useState(true);
   const [search, setSearch] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
   const [stageFilter, setStageFilter] = useState<string[]>([]);
   const [setupFilter, setSetupFilter] = useState<string[]>([]);
   const [entryFilter, setEntryFilter] = useState<string[]>([]);
   const [shakeoutOnly, setShakeoutOnly] = useState(false);
+  const [fnoOnly, setFnoOnly] = useState(false);
+  const [maxFromPivot, setMaxFromPivot] = useState<number | null>(null);
+  const [maxRisk, setMaxRisk] = useState<number | null>(null);
+  const [maxVolumeDryup, setMaxVolumeDryup] = useState<number | null>(null);
+  const [minContractions, setMinContractions] = useState<number | null>(null);
+  const [minPriorRally, setMinPriorRally] = useState<number | null>(null);
+  const [aiSummary, setAiSummary] = useState<string[]>([]);
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" } | null>(null);
   const [stocks, setStocks] = useState<Stock[]>([]);
   const [loading, setLoading] = useState(false);
@@ -307,7 +258,7 @@ function App() {
 
       const stages = VIEWS.find((item) => item.id === view)?.stages;
       if (stages && !showWatchlist) params.set("stages", stages);
-      if (search.trim()) params.set("search", search.trim());
+      if (searchTerm.trim()) params.set("search", searchTerm.trim());
 
       const response = await fetch(`${API}/stocks?${params}`);
       if (!response.ok) throw new Error("API request failed");
@@ -321,7 +272,16 @@ function App() {
 
   useEffect(() => {
     void loadStocks();
-  }, [timeframe, view, minScore, minRS, minSetupScore, liquidOnly, showWatchlist]);
+  }, [
+    timeframe,
+    view,
+    minScore,
+    minRS,
+    minSetupScore,
+    liquidOnly,
+    showWatchlist,
+    searchTerm,
+  ]);
 
   useEffect(() => {
     void loadWatchlist();
@@ -350,7 +310,16 @@ function App() {
         matches(stageFilter, s.Stage) &&
         matches(setupFilter, s.Setup) &&
         matches(entryFilter, s["Entry Zone"]) &&
-        (!shakeoutOnly || Boolean(s.Shakeout)),
+        (!shakeoutOnly || Boolean(s.Shakeout)) &&
+        (!fnoOnly || Boolean(s["F&O"])) &&
+        (maxFromPivot == null ||
+          (s["% From Pivot"] != null && Math.abs(s["% From Pivot"]) <= maxFromPivot)) &&
+        (maxRisk == null || (s["Risk %"] != null && s["Risk %"] <= maxRisk)) &&
+        (maxVolumeDryup == null ||
+          (s["Volume Dry-up"] != null && s["Volume Dry-up"] <= maxVolumeDryup)) &&
+        (minContractions == null || contractionCount(s.Contractions) >= minContractions) &&
+        (minPriorRally == null ||
+          (s["Prior Rally %"] != null && s["Prior Rally %"] >= minPriorRally)),
     );
     if (!sort) return rows;
 
@@ -365,16 +334,83 @@ function App() {
       if (y == null) return -1;
       return (x - y) * direction;
     });
-  }, [visibleStocks, stageFilter, setupFilter, entryFilter, shakeoutOnly, sort]);
+  }, [
+    visibleStocks,
+    stageFilter,
+    setupFilter,
+    entryFilter,
+    shakeoutOnly,
+    fnoOnly,
+    maxFromPivot,
+    maxRisk,
+    maxVolumeDryup,
+    minContractions,
+    minPriorRally,
+    sort,
+  ]);
 
   const filtersActive =
-    stageFilter.length + setupFilter.length + entryFilter.length > 0 || shakeoutOnly;
+    stageFilter.length + setupFilter.length + entryFilter.length > 0 ||
+    shakeoutOnly ||
+    fnoOnly ||
+    maxFromPivot != null ||
+    maxRisk != null ||
+    maxVolumeDryup != null ||
+    minContractions != null ||
+    minPriorRally != null;
 
   function clearFilters() {
     setStageFilter([]);
     setSetupFilter([]);
     setEntryFilter([]);
     setShakeoutOnly(false);
+    setFnoOnly(false);
+    setMaxFromPivot(null);
+    setMaxRisk(null);
+    setMaxVolumeDryup(null);
+    setMinContractions(null);
+    setMinPriorRally(null);
+    setAiSummary([]);
+  }
+
+  function applyAiFilter(filter: NlFilter) {
+    setShowWatchlist(false);
+    setView("all");
+    if (filter.timeframe) setTimeframe(filter.timeframe);
+    setMinScore(filter.minTrendScore ?? 0);
+    setMinRS(filter.minRs ?? 0);
+    setMinSetupScore(filter.minSetupScore ?? 0);
+    setLiquidOnly(filter.liquidOnly ?? true);
+    setSearch(filter.search ?? "");
+    setSearchTerm(filter.search ?? "");
+    setStageFilter(filter.stages);
+    setSetupFilter(filter.setups);
+    setEntryFilter(filter.entryZones);
+    setShakeoutOnly(filter.shakeoutOnly);
+    setFnoOnly(filter.fnoOnly);
+    setMaxFromPivot(filter.maxFromPivot);
+    setMaxRisk(filter.maxRisk);
+    setMaxVolumeDryup(filter.maxVolumeDryup);
+    setMinContractions(filter.minContractions);
+    setMinPriorRally(filter.minPriorRally);
+    setSort(
+      filter.sort
+        ? { key: filter.sort, dir: filter.sortDir ?? SORT_COLUMNS[filter.sort].first }
+        : null,
+    );
+    setAiSummary(describeFilter(filter));
+  }
+
+  function clearAiFilters() {
+    clearFilters();
+    setMinScore(7);
+    setMinRS(60);
+    setMinSetupScore(0);
+    setLiquidOnly(true);
+    setSearch("");
+    setSearchTerm("");
+    setView("actionable");
+    setSort(null);
   }
 
   function toggleSort(key: SortKey) {
@@ -495,7 +531,7 @@ function App() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void loadStocks();
+              if (e.key === "Enter") setSearchTerm(search);
             }}
           />
         </div>
@@ -508,6 +544,22 @@ function App() {
           Watchlist ({watchlist.length})
         </button>
       </section>
+
+      <AiFilter timeframe={timeframe} onApply={applyAiFilter} />
+
+      {aiSummary.length > 0 && (
+        <div className="ai-applied">
+          <span className="filter-label">AI filter</span>
+          {aiSummary.map((item) => (
+            <span className="chip active" key={item}>
+              {item}
+            </span>
+          ))}
+          <button className="chip clear" onClick={clearAiFilters}>
+            Clear AI screen
+          </button>
+        </div>
+      )}
 
       <section className="checklist-card">
         <div className="checklist-header">
@@ -607,6 +659,79 @@ function App() {
                 Shakeout (SO) <em>{shakeoutCount}</em>
               </button>
             </div>
+            <details className="advanced-filters">
+              <summary>Advanced filters</summary>
+              <div className="advanced-grid">
+                <label>
+                  Max from pivot %
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    placeholder="any"
+                    value={maxFromPivot ?? ""}
+                    onChange={(e) => setMaxFromPivot(numberOrNull(e.target.value))}
+                  />
+                </label>
+                <label>
+                  Max risk %
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    placeholder="any"
+                    value={maxRisk ?? ""}
+                    onChange={(e) => setMaxRisk(numberOrNull(e.target.value))}
+                  />
+                </label>
+                <label>
+                  Max dry-up ×
+                  <input
+                    type="number"
+                    min="0"
+                    max="10"
+                    step="0.1"
+                    placeholder="any"
+                    value={maxVolumeDryup ?? ""}
+                    onChange={(e) => setMaxVolumeDryup(numberOrNull(e.target.value))}
+                  />
+                </label>
+                <label>
+                  Min contractions
+                  <input
+                    type="number"
+                    min="0"
+                    max="10"
+                    step="1"
+                    placeholder="any"
+                    value={minContractions ?? ""}
+                    onChange={(e) => setMinContractions(numberOrNull(e.target.value))}
+                  />
+                </label>
+                <label>
+                  Min rally %
+                  <input
+                    type="number"
+                    min="0"
+                    max="1000"
+                    step="1"
+                    placeholder="any"
+                    value={minPriorRally ?? ""}
+                    onChange={(e) => setMinPriorRally(numberOrNull(e.target.value))}
+                  />
+                </label>
+                <label className="checkbox">
+                  <input
+                    type="checkbox"
+                    checked={fnoOnly}
+                    onChange={(e) => setFnoOnly(e.target.checked)}
+                  />
+                  F&amp;O only
+                </label>
+              </div>
+            </details>
             {filtersActive && (
               <button className="chip clear" onClick={clearFilters}>
                 Clear filters
@@ -770,7 +895,12 @@ function App() {
                 Setup lines are recomputed from the latest cached bars for the selected timeframe.
               </span>
             </div>
-            <StockChart symbol={selected.Symbol} timeframe={chartTimeframe} />
+            <ErrorBoundary
+              key={`${selected.Symbol}-${chartTimeframe}`}
+              fallback={<div className="chart-status">Chart unavailable for this symbol.</div>}
+            >
+              <StockChart symbol={selected.Symbol} timeframe={chartTimeframe} />
+            </ErrorBoundary>
 
             <div className="modal-stage">
               <StageBadge stage={selected.Stage} notes={selected["Setup Notes"]} />
@@ -851,6 +981,8 @@ function App() {
                 </div>
               ))}
             </div>
+
+            <AiReview symbol={selected.Symbol} timeframe={chartTimeframe} />
 
             <button
               className="watchlist-modal-button"

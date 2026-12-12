@@ -72,6 +72,15 @@ Open **<http://localhost:5173>** in the browser.
 {: .note }
 On macOS Vite listens on `localhost`, which may resolve to IPv6; use `localhost` rather than `127.0.0.1`. The frontend proxies `/api` requests to the backend on port 8000, so both terminals must stay open. Stop either one with `Ctrl+C`.
 
+### Local AI (optional)
+
+The dashboard includes an optional browser-local AI layer powered by WebLLM:
+
+- **AI screen** above the rules card converts a plain-English request into validated filters.
+- **AI review** in the stock popup summarises the detected setup using only that row's numbers.
+
+It needs desktop Chrome or Edge with WebGPU. The first use downloads about 1.6–3.8 GB depending on the model (default Qwen3.5 2B, ~2.2 GB; cached by the browser afterwards); no stock data is sent to a server. The AI screen includes clickable starter prompts and a model picker. AI output never changes stages, scores, exports or alerts.
+
 ## 4. Everyday routine
 
 The nightly GitHub Actions job (weekdays, 18:00 IST) refreshes the data, commits new results and sends the Telegram digest. To see the latest results locally:

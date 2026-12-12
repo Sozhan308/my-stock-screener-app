@@ -83,6 +83,35 @@ function order(time: ChartTime): number {
   return typeof time === "number" ? time : Date.parse(time) / 1000;
 }
 
+function validTime(time: ChartTime): boolean {
+  return typeof time === "number" ? Number.isFinite(time) : !Number.isNaN(Date.parse(time));
+}
+
+/**
+ * Sort by time and drop duplicate timestamps (last wins).
+ *
+ * A stale/corrupt cache can return several intraday bars for the same date on the daily
+ * timeframe. lightweight-charts asserts on non-ascending or duplicate times, so the data is
+ * cleaned here instead of letting a bad row crash the whole dashboard.
+ */
+function normalizePoints<T extends { time: ChartTime }>(points: T[]): T[] {
+  const byTime = new Map<number, T>();
+  for (const point of points) {
+    if (validTime(point.time)) byTime.set(order(point.time), point);
+  }
+  return [...byTime.entries()].sort((a, b) => a[0] - b[0]).map(([, point]) => point);
+}
+
+function normalizeCandles(candles: Candle[]): Candle[] {
+  return normalizePoints(
+    candles.filter((candle) =>
+      [candle.open, candle.high, candle.low, candle.close, candle.volume].every((value) =>
+        Number.isFinite(value),
+      ),
+    ),
+  );
+}
+
 function asTime(time: ChartTime): Time {
   return time as Time;
 }
@@ -100,6 +129,9 @@ function volumeAverage(candles: Candle[], period = 50) {
 
 function drawChart(container: HTMLElement, data: ChartData) {
   const intraday = data.timeframe === "4h";
+  const candlesData = normalizeCandles(data.candles);
+  if (candlesData.length === 0) return null;
+
   const chart = createChart(container, {
     autoSize: true,
     layout: {
@@ -134,7 +166,9 @@ function drawChart(container: HTMLElement, data: ChartData) {
     points: { time: ChartTime; value: number }[],
     options: { color: string; lineWidth?: LineWidth; lineStyle?: LineStyle },
     pane = 0,
-  ) =>
+  ) => {
+    const clean = normalizePoints(points.filter((point) => Number.isFinite(point.value)));
+    if (clean.length === 0) return;
     chart
       .addSeries(
         LineSeries,
@@ -147,7 +181,8 @@ function drawChart(container: HTMLElement, data: ChartData) {
         },
         pane,
       )
-      .setData(points.map((p) => ({ time: asTime(p.time), value: p.value })));
+      .setData(clean.map((p) => ({ time: asTime(p.time), value: p.value })));
+  };
 
   const candles = chart.addSeries(CandlestickSeries, {
     upColor: "#26a69a",
@@ -157,7 +192,7 @@ function drawChart(container: HTMLElement, data: ChartData) {
     borderVisible: false,
   });
   candles.setData(
-    data.candles.map((c) => ({
+    candlesData.map((c) => ({
       time: asTime(c.time),
       open: c.open,
       high: c.high,
@@ -176,13 +211,13 @@ function drawChart(container: HTMLElement, data: ChartData) {
     1,
   );
   volume.setData(
-    data.candles.map((c) => ({
+    candlesData.map((c) => ({
       time: asTime(c.time),
       value: c.volume,
       color: c.close >= c.open ? "rgba(38,166,154,.55)" : "rgba(239,83,80,.55)",
     })),
   );
-  addLine(volumeAverage(data.candles), { color: "#5b8def" }, 1);
+  addLine(volumeAverage(candlesData), { color: "#5b8def" }, 1);
   chart.panes()[1]?.setHeight(90);
 
   const base = data.setup.base;
@@ -190,7 +225,7 @@ function drawChart(container: HTMLElement, data: ChartData) {
 
   if (base) {
     const baseStart = order(base.start);
-    const inBase = data.candles.filter((c) => order(c.time) >= baseStart);
+    const inBase = candlesData.filter((c) => order(c.time) >= baseStart);
     for (const level of [base.high, base.low]) {
       addLine(
         inBase.map((c) => ({ time: c.time, value: level })),
@@ -255,8 +290,8 @@ function drawChart(container: HTMLElement, data: ChartData) {
   markers.sort((a, b) => order(a.time as ChartTime) - order(b.time as ChartTime));
   createSeriesMarkers(candles, markers);
   // Open zoomed on the base (plus some lead-in); older history stays reachable by scrolling.
-  const total = data.candles.length;
-  const baseIndex = base ? data.candles.findIndex((c) => c.time === base.start) : -1;
+  const total = candlesData.length;
+  const baseIndex = base ? candlesData.findIndex((c) => c.time === base.start) : -1;
   const visible = baseIndex >= 0 ? Math.max(60, Math.round((total - baseIndex) * 1.6)) : 120;
   chart.timeScale().setVisibleLogicalRange({
     from: Math.max(0, total - visible),
@@ -303,8 +338,10 @@ export function StockChart({
   useEffect(() => {
     if (!data || !container.current) return;
     const chart = drawChart(container.current, data);
-    return () => chart.remove();
+    return chart ? () => chart.remove() : undefined;
   }, [data]);
+
+  const empty = data != null && data.candles.length === 0;
 
   return (
     <div className="chart-wrap">
@@ -324,6 +361,8 @@ export function StockChart({
         <div className="chart-status">{error}</div>
       ) : !data ? (
         <div className="chart-status">Loading chart…</div>
+      ) : empty ? (
+        <div className="chart-status">No chart data for this symbol.</div>
       ) : null}
       <div ref={container} className="chart-canvas" />
     </div>

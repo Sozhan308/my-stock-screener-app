@@ -16,6 +16,7 @@ description: What is done, what is next, and the decision log behind the design.
 | Data | Parquet OHLCV cache, incremental batched downloads, re-adjustment detection, hourly fallback for recent listings, late daily bars rebuilt from hourly |
 | Detection | Daily VCP, Daily Power play, 4H VCP, 1H power play hint; shakeouts; pivot/stop/risk; entry zone; stages; setup score |
 | Dashboard | Actionable / all setups / all stocks views, setup columns, setup-score and liquidity filters, F&O / 1H / SO tags, annotated chart, watchlist that ignores filters, RS default 60 |
+| Local AI | Optional browser-only WebLLM setup review in the stock popup and natural-language screening; deterministic stages, scores, exports and alerts are unchanged |
 | Alerts | Telegram digest from the nightly GitHub Actions job |
 | Tooling | `journal-check`, `update-fno`, `notify`, tests for detector, store, API, digest and F&O parsing |
 
@@ -44,6 +45,18 @@ description: What is done, what is next, and the decision log behind the design.
 ## Decision log
 
 Each entry records the context, the decision and its consequences. Newest decisions first within a date.
+
+### 2026-12-05
+
+#### D18 — Browser-local AI as commentary, not a stage classifier
+- **Context:** A small language model in the browser could make the dashboard easier to review and filter, but the stages and scores are deterministic geometry covered by tests and used by backtests, exports and alerts.
+- **Decision:** Add WebLLM to the dashboard only, with two jobs: a structured review of the selected scan row and a natural-language screen that is converted into validated filters. The model is dynamically imported, runs in a Web Worker with WebGPU, and is cached by the browser. It never writes CSV/XLSX output, changes a stage or score, or runs in the nightly pipeline.
+- **Consequences:** The feature is desktop Chrome/Edge only and downloads ~1.6–3.8 GB on first use depending on the selected model; unsupported browsers show a clear fallback. AI output is advisory and can be wrong, so it is not part of `journal-check` or backtests.
+
+#### D19 — Selectable general instruct models, not finance fine-tunes
+- **Context:** We checked the 173 WebLLM prebuilt models for a trading- or finance-specific option. None are finance-domain models; the closest are general instruction models. Finance fine-tunes such as FinGPT and FinLLaMA are not available as WebLLM builds and are weaker at the strict JSON/schema following the AI screen needs.
+- **Decision:** Default to Qwen3.5 2B, keep Qwen2.5 1.5B for slow machines and Qwen3.5 4B for quality, and expose the choice in the AI screen and review. All are general instruct models; deterministic detectors remain the source of truth.
+- **Consequences:** The default download grows from ~1.6 GB to ~2.2 GB, and users can opt down or up. No trading-specific model is used, so reviews stay grounded in the scan row rather than domain jargon.
 
 ### 2026-11-28
 
