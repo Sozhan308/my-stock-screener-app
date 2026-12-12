@@ -69,6 +69,21 @@ def clean_bars(df: pd.DataFrame) -> pd.DataFrame:
     return result
 
 
+def has_daily_bars(df: pd.DataFrame) -> bool:
+    """Return whether a frame holds at most one bar per session.
+
+    Yahoo daily bars are one row per date. A cache file can occasionally end up holding
+    intraday bars (several rows per date), which corrupts indicators and makes the chart
+    reject duplicate timestamps. Such a frame is not a usable daily history.
+    """
+    if df.empty:
+        return False
+    index = pd.to_datetime(df.index)
+    if index.tz is not None:
+        index = index.tz_convert("Asia/Kolkata").tz_localize(None)
+    return not index.normalize().duplicated().any()
+
+
 class YahooBatchDownloader:
     def __init__(self, batch_size: int = 100, pause: float = 0.5, suffix: str = ".NS") -> None:
         self.batch_size = batch_size
@@ -194,12 +209,16 @@ class MarketDataStore:
         """
         spec = INTERVALS[interval]
         stats = RefreshStats()
-        pending = [
-            symbol
-            for symbol in symbols
-            if (interval, symbol) not in self._fresh
-            and not (max_age is not None and self.is_recent(symbol, interval, max_age))
-        ]
+        pending: list[str] = []
+        for symbol in symbols:
+            if (interval, symbol) in self._fresh:
+                continue
+            if max_age is not None and self.is_recent(symbol, interval, max_age):
+                # A "recent" daily file that actually contains intraday bars must be repaired
+                # instead of trusted, otherwise indicators and the chart stay corrupted.
+                if interval != "1d" or has_daily_bars(self.load(symbol, interval)):
+                    continue
+            pending.append(symbol)
         stats.cached = len(symbols) - len(pending)
 
         now = pd.Timestamp.now(tz="UTC").tz_localize(None)
@@ -209,7 +228,7 @@ class MarketDataStore:
 
         for symbol in pending:
             df = self.load(symbol, interval)
-            if df.empty:
+            if df.empty or (interval == "1d" and not has_daily_bars(df)):
                 full.append(symbol)
                 continue
             last = df.index[-1]

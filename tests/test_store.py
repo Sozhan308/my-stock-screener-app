@@ -1,7 +1,7 @@
 import pandas as pd
 
 from minervini_scanner.journal import check_trade
-from minervini_scanner.store import MarketDataStore, merge_bars
+from minervini_scanner.store import MarketDataStore, has_daily_bars, merge_bars
 
 
 def bars(start: str, closes: list[float]) -> pd.DataFrame:
@@ -85,3 +85,26 @@ def test_refresh_skips_recently_written_files(tmp_path):
 
     assert stats.cached == 1
     assert len(downloader.calls) == 1
+
+
+def test_refresh_repairs_daily_cache_that_holds_intraday_bars(tmp_path):
+    from datetime import timedelta
+
+    daily = bars("2026-01-01", list(range(1, 31)))
+    downloader = FakeDownloader({"AAA": daily})
+    store = MarketDataStore(tmp_path, downloader)
+
+    index = pd.date_range("2026-01-05 09:15", periods=7, freq="h")
+    corrupt = pd.DataFrame(
+        {"Open": 1.0, "High": 1.0, "Low": 1.0, "Close": 1.0, "Volume": 1.0},
+        index=index,
+    )
+    store.save("AAA", "1d", corrupt)
+    assert not has_daily_bars(corrupt)
+
+    stats = store.refresh(["AAA"], "1d", max_age=timedelta(hours=1))
+
+    assert stats.full == 1
+    loaded = store.load("AAA", "1d")
+    assert not loaded.index.normalize().duplicated().any()
+    assert len(loaded) == len(daily)
