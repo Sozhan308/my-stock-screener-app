@@ -266,6 +266,7 @@ def _round(value: float | None, digits: int = 2) -> float | None:
 def setup_columns(setup: SetupResult) -> dict:
     base = setup.base
     shakeout = base.shakeout if base else None
+    trend = base.trend if base else None
     return {
         "Stage": setup.stage.value,
         "Setup": setup.setup_type,
@@ -279,6 +280,10 @@ def setup_columns(setup: SetupResult) -> dict:
         "Base Bars": base.bars if base else None,
         "Base Depth %": _round(base.depth_pct) if base else None,
         "Prior Rally %": _round(base.rally_pct, 1) if base else None,
+        "Prior Trend": trend.label if trend else None,
+        "Prior Trend %": _round(trend.slope_pct, 1) if trend else None,
+        "Long MA Slope %": _round(trend.ma_slow_slope_pct, 2) if trend else None,
+        "Below Prior High %": _round(trend.below_high_pct, 1) if trend else None,
         "Contractions": (
             " / ".join(f"{c.depth_pct:.1f}" for c in base.contractions) if base else None
         ),

@@ -80,6 +80,7 @@ Count of stocks in the current view, and how many are **Breakout today**, **Read
 | **Risk** | Pivot-to-stop distance in % — your risk if you buy at the pivot |
 | **Pullbacks %** | Depth of each contraction in the base, oldest first. **SO** = a shakeout in the tightening part of the base |
 | **Base** | Base length in bars and its depth from the left-side high |
+| **Prior trend** | *Up* or *Not up*: whether the candles before the base form a real uptrend. Hover for the fitted 1-year slope, long-MA slope and distance below the prior high |
 | **Trend** | Trend-template score (x/9) |
 | **RS** | RS rating: percentile among liquid stocks (not the IBD rating; values differ from TradingView indicators) |
 | **52W high** | Distance below the 52-week high |

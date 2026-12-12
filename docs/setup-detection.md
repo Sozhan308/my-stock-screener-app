@@ -19,12 +19,18 @@ The detector answers one question for every stock and timeframe: *is there a ral
 2. **Base start (left-side high).** Candidates are swing highs that have not been exceeded since, between `base_min_bars` and `base_max_bars` ago. The **oldest** candidate that satisfies both rules below is chosen, so the base spans all of its contractions:
    - depth from the left-side high to the lowest low since ≤ `base_max_depth_pct`
    - prior rally: left-side high ≥ `rally_min_pct` above the lowest low of the preceding `rally_max_bars`
-3. **Contractions.** Every swing high → next swing low inside the base is a contraction (pullback) with a depth in %. A low that undercuts the previous contraction low by ≤ `shakeout_max_undercut_pct` and closes back above it within `shakeout_reclaim_bars` bars is a **shakeout**.
-4. **VCP rule.** Starting from the deepest contraction, each following contraction must be no deeper than the previous one × `contraction_tolerance`, and lows must not undercut the previous low unless it is a shakeout. Shakeout legs are exempt from the tightening rule (an undercut is deeper by design). At least `min_contractions` contractions are required from the deepest one onwards.
-5. **Pivot and stop.** Pivot = most recent *confirmed* swing high in the base. Stop = lowest low since that pivot (the low of the latest contraction). Risk % = (pivot − stop) / pivot.
-6. **Entry zone.** Where the pivot sits in the base range (low → left-side high): lower third *Low cheat*, middle third *Cheat*, upper third *Handle*.
-7. **Breakout check.** For each of the last `breakout_lookback_bars` bars the base is re-evaluated **as of the previous bar** (no lookahead). A breakout is the first close above that pivot after a close at or below it. Volume ≥ `breakout_volume_mult` × the previous `volume_avg_bars` average confirms it; otherwise the result carries the note *breakout volume below threshold* (⚠).
-8. **Stage** (see below) and **score**.
+3. **Prior-trend gate.** A base is only actionable when the candles **before** it show an established uptrend, not a sharp bounce inside a downtrend or a flat range. Over `trend_lookback_bars` ending at the left-side high:
+   - the log-linear fitted trend must be ≥ `trend_min_slope_pct` (positive),
+   - the left-side high must be above the long MA (`trend_ma_slow`, within `trend_ma_tolerance_pct`),
+   - the long MA must rise by at least `trend_min_ma_slope_pct` over `trend_slope_bars`,
+   - the left-side high must be within `trend_max_below_high_pct` of the highest high in `trend_high_lookback_bars`.
+   If the gate fails, the base is kept but shown as **Forming** with the reason in `Setup Notes`; it can never become Ready or Breakout. When a stock has too little history for the long MA, the fast MA is used instead.
+4. **Contractions.** Every swing high → next swing low inside the base is a contraction (pullback) with a depth in %. A low that undercuts the previous contraction low by ≤ `shakeout_max_undercut_pct` and closes back above it within `shakeout_reclaim_bars` bars is a **shakeout**.
+5. **VCP rule.** Starting from the deepest contraction, each following contraction must be no deeper than the previous one × `contraction_tolerance`, and lows must not undercut the previous low unless it is a shakeout. Shakeout legs are exempt from the tightening rule (an undercut is deeper by design). At least `min_contractions` contractions are required from the deepest one onwards.
+6. **Pivot and stop.** Pivot = most recent *confirmed* swing high in the base. Stop = lowest low since that pivot (the low of the latest contraction). Risk % = (pivot − stop) / pivot.
+7. **Entry zone.** Where the pivot sits in the base range (low → left-side high): lower third *Low cheat*, middle third *Cheat*, upper third *Handle*.
+8. **Breakout check.** For each of the last `breakout_lookback_bars` bars the base is re-evaluated **as of the previous bar** (no lookahead). A breakout is the first close above that pivot after a close at or below it, and only if the prior-trend gate passed. Volume ≥ `breakout_volume_mult` × the previous `volume_avg_bars` average confirms it; otherwise the result carries the note *breakout volume below threshold* (⚠).
+9. **Stage** (see below) and **score**.
 
 Multiple presets run per timeframe; the most actionable result wins (Breakout > Ready > Recent breakout > Forming > Extended > Failed > No base), ties broken by score.
 
@@ -37,6 +43,10 @@ Multiple presets run per timeframe; the most actionable result wins (Breakout > 
 | Base length | 15 – 252 bars | 2 – 15 bars | 8 – 150 bars | 4 – 35 bars |
 | Max base depth | 20% | 10% | 15% | 5% |
 | Min contractions | 2 | 1 | 2 | 1 |
+| Prior-trend lookback | 252 bars (~1 year) | 252 bars | 250 bars (~6 months) | 150 bars |
+| Long MA / slope window | 200 / 63 bars | 200 / 63 bars | 150 / 120 bars | 100 / 60 bars |
+| Min fitted trend / MA rise | > 0% / ≥ 0.5% | > 0% / ≥ 0.5% | > 0% / ≥ 0.5% | > 0% / ≥ 0.5% |
+| Max below prior high | 25% | 25% | 25% | 15% |
 | Tightening tolerance | 1.1× | 1.1× | 1.1× | 1.1× |
 | Shakeout | undercut ≤ 3%, reclaimed ≤ 3 bars | same | same | same |
 | Ready if below pivot by | ≤ 5% | ≤ 3% | ≤ 3% | ≤ 1.5% |
@@ -55,8 +65,11 @@ Daily scans use *Daily VCP* + *Daily Power play*; 4H scans use *4H VCP*; both sc
 | **Extended** | Breakout within the window and now more than the extended threshold above the pivot |
 | **Failed** | Breakout within the window, now below the stop or more than the failed threshold below the pivot |
 | **Ready** | Valid VCP and close between `−pivot_proximity_pct` and 0% from the pivot |
-| **Forming** | A base exists but the VCP rule fails, the close is too far below the pivot, or the close is above the pivot without a crossing in the window |
+| **Forming** | A base exists but the prior-trend gate or VCP rule fails, the close is too far below the pivot, or the close is above the pivot without a crossing in the window |
 | **No base** | No candidate left-side high satisfies the rally and depth rules |
+
+{: .note }
+The optional dashboard AI never assigns these stages or changes the score. It only explains a row that the deterministic detector produced.
 
 ## 4. Setup score (0–100)
 
@@ -67,6 +80,7 @@ Daily scans use *Daily VCP* + *Daily Power play*; 4H scans use *4H VCP*; both sc
 | Final contraction depth ≤ 3% / ≤ 6% / ≤ 10% / more | 20 / 14 / 8 / 3 |
 | Volume dry-up (10-bar ÷ 50-bar average) ≤ 0.6 / ≤ 0.8 / ≤ 1.0 | 15 / 10 / 5 |
 | Prior rally (linear up to 50%) | 0 – 10 |
+| Prior-trend strength (fitted slope, linear up to 50%) | 0 – 5 |
 | Breakout or recent breakout (5 if volume below threshold); otherwise distance below pivot ≤ 2% / ≤ 5% / ≤ 10% | 15 / 10 / 4 |
 | Shakeout in the tightening part of the base | 5 |
 | Base depth ≤ 10% / ≤ 15% | 5 / 3 |
@@ -81,9 +95,9 @@ The score ranks setups for review; it is not a probability of success. Backtesti
 
 ## 6. Validation
 
-- **Synthetic tests** (`tests/test_setups.py`) cover tightening vs widening bases, shakeouts, missing rally, volume/low-volume breakouts, intraday pokes above the pivot, and price above the pivot never being *Ready*.
+- **Synthetic tests** (`tests/test_setups.py`) cover tightening vs widening bases, shakeouts, missing rally, volume/low-volume breakouts, intraday pokes above the pivot, price above the pivot never being *Ready*, and the prior-trend gate (a V-bounce inside a long downtrend is *Forming*, not *Ready*).
 - **Historical trade entries.** The thresholds were calibrated against a private set of 24 historical swing-trade entries (May–Aug 2026), using `minervini journal-check`:
   - 19 of 24 were flagged as Ready / Breakout / Recent breakout on Daily or 4H at the close before the entry or on the entry day (this is what `journal-check` reports); 21 of 24 when the 1H hint is also checked hour by hour through the entry day.
   - In 9 cases the detected pivot was within ~0.5% of the level drawn by hand on the chart.
   - The strict "every pullback shallower than the last" rule rejected many of these entries, which led to the *from the deepest contraction* rule, the 10% tolerance and the shakeout exemption.
-- **Noise level.** On a typical day 30–70 stocks are actionable on Daily with trend score ≥ 7, versus ~190 stocks that pass the trend template alone.
+- **Noise level.** On a typical day 30–70 stocks were actionable on Daily with trend score ≥ 7, versus ~190 stocks that pass the trend template alone. The prior-trend gate removes bases that follow a falling long MA or sit far below their prior high; re-run `journal-check` on your own entries before relying on the new counts.

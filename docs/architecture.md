@@ -90,7 +90,7 @@ AI is browser-only and additive: it explains a scan row or converts a request in
 
 Trend template: `Price`, `MA50/150/200`, `MA200 slope %`, `52W High/Low`, `% Above 52W Low`, `% Below 52W High`, `RS Rating`, `Score` and the nine checklist booleans.
 
-Setup: `Stage`, `Setup`, `Setup Score`, `Pivot`, `Stop`, `Risk %`, `% From Pivot`, `Entry Zone`, `Base Start`, `Base Bars`, `Base Depth %`, `Prior Rally %`, `Contractions`, `Shakeout`, `Volume Dry-up`, `Tightness %`, `Breakout Date`, `Breakout Volume x`, `Setup Notes`.
+Setup: `Stage`, `Setup`, `Setup Score`, `Pivot`, `Stop`, `Risk %`, `% From Pivot`, `Entry Zone`, `Base Start`, `Base Bars`, `Base Depth %`, `Prior Rally %`, `Prior Trend`, `Prior Trend %`, `Long MA Slope %`, `Below Prior High %`, `Contractions`, `Shakeout`, `Volume Dry-up`, `Tightness %`, `Breakout Date`, `Breakout Volume x`, `Setup Notes`.
 
 Hints and liquidity: `1H Stage`, `1H Pivot`, `1H % From Pivot`, `1H Setup Score`, `F&O`, `Lot Size`, `Avg Value (Cr)`, `Liquid`.
 

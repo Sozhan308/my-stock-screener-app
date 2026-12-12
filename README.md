@@ -27,6 +27,7 @@ The documentation source lives in [`docs/`](docs/) and is published with GitHub 
 - NSE equity screening across the full EQ-series universe (~2,400 stocks)
 - Daily and 4H timeframes with the 9-rule Minervini Trend Template (default 7/9)
 - VCP and Power play setup detection with pivot, stop, risk, entry zone and 0–100 setup score
+- Prior-trend gate: a base must follow a rising long MA and a positive pre-base trend, not a downtrend bounce or flat range
 - Shakeout detection and a 1H power-play hint
 - Universe-relative RS ranking and liquidity flag
 - React dashboard with an annotated chart, search, filters and watchlist

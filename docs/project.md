@@ -58,6 +58,11 @@ Each entry records the context, the decision and its consequences. Newest decisi
 - **Decision:** Default to Qwen3.5 2B, keep Qwen2.5 1.5B for slow machines and Qwen3.5 4B for quality, and expose the choice in the AI screen and review. All are general instruct models; deterministic detectors remain the source of truth.
 - **Consequences:** The default download grows from ~1.6 GB to ~2.2 GB, and users can opt down or up. No trading-specific model is used, so reviews stay grounded in the scan row rather than domain jargon.
 
+#### D20 — Prior-trend gate before accepting a base
+- **Context:** The rally rule alone (≥ 25% within ~3 months) also accepted a sharp V-bounce inside a long downtrend, or a tidy base inside a flat consolidation. Those charts showed up as Ready/Breakout even though the candles before the base were not trending.
+- **Decision:** Judge the candles before the left-side high over a one-year lookback (six months on 4H): require a positive fitted slope, price above a rising long MA, and the base high within 25% of the prior high. If the gate fails, keep the base as *Forming* with the reason in `Setup Notes`; never mark it Ready or Breakout. Expose `Prior Trend`, `Prior Trend %`, `Long MA Slope %` and `Below Prior High %` in the scan output.
+- **Consequences:** Fewer false actionables, especially low trend-score names and large caps coming out of a long base. The thresholds are conservative by design; review `All setups` for the rejected charts before loosening them.
+
 ### 2026-11-28
 
 #### D1 — Detect the setup automatically instead of reviewing every trend-template chart

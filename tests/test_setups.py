@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -153,3 +155,48 @@ def test_price_above_pivot_is_never_ready():
     for step in range(14):
         df = with_breakout(df, base.pivot * (1.005 + 0.0015 * step), 1_000.0)
         assert detect_setup(df, DAILY_VCP).stage is not Stage.READY
+
+
+def downtrend_base() -> pd.DataFrame:
+    """A long decline, then a sharp V-bounce that compresses into a tidy base."""
+    return make_path(
+        240.0,
+        [
+            (300, 100.0),
+            (40, 135.0),
+            (8, 120.0),
+            (8, 132.0),
+            (6, 126.0),
+            (5, 130.0),
+            (4, 128.0),
+            (4, 129.0),
+        ],
+    )
+
+
+def test_base_after_a_v_bounce_in_a_downtrend_is_not_ready():
+    result = detect_setup(downtrend_base(), DAILY_VCP)
+
+    assert result.stage is Stage.FORMING
+    base = result.base
+    assert base is not None and not base.prior_trend_ok
+    assert base.trend is not None and base.trend.slope_pct < 0
+    assert any("prior trend not up" in note for note in result.notes)
+
+
+def test_prior_trend_gate_can_be_disabled():
+    df = downtrend_base()
+
+    assert detect_setup(df, DAILY_VCP).stage is Stage.FORMING
+    legacy = detect_setup(df, replace(DAILY_VCP, require_prior_uptrend=False))
+    assert legacy.stage is Stage.READY
+    assert legacy.base is not None and legacy.base.prior_trend_ok
+
+
+def test_valid_base_records_the_prior_uptrend():
+    result = detect_setup(vcp_base(), DAILY_VCP)
+
+    assert result.base is not None and result.base.trend is not None
+    assert result.base.trend.is_uptrend
+    assert result.base.trend.ma_slow_slope_pct is not None
+    assert result.base.trend.below_high_pct is not None

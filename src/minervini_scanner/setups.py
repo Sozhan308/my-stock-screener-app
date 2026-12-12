@@ -71,6 +71,19 @@ class SetupParams:
     breakout_lookback_bars: int = 5
     extended_pct: float = 5.0
     failed_pct: float = 3.0
+    # Prior-trend gate. A base is only valid when the candles before it show an established
+    # uptrend, rather than a bounce inside a downtrend or a sideways consolidation.
+    require_prior_uptrend: bool = True
+    trend_lookback_bars: int = 252
+    trend_min_bars: int = 60
+    trend_ma_fast: int = 50
+    trend_ma_slow: int = 200
+    trend_slope_bars: int = 63
+    trend_min_slope_pct: float = 0.0
+    trend_min_ma_slope_pct: float = 0.5
+    trend_ma_tolerance_pct: float = 2.0
+    trend_high_lookback_bars: int = 252
+    trend_max_below_high_pct: float = 25.0
 
 
 DAILY_VCP = SetupParams()
@@ -88,6 +101,7 @@ DAILY_POWER_PLAY = SetupParams(
     pivot_proximity_pct=3.0,
     tightness_bars=3,
     breakout_lookback_bars=3,
+    trend_slope_bars=63,
 )
 
 FOUR_HOUR_VCP = SetupParams(
@@ -103,6 +117,12 @@ FOUR_HOUR_VCP = SetupParams(
     breakout_lookback_bars=4,
     extended_pct=4.0,
     failed_pct=2.0,
+    # 4H bars are roughly two per session, so 250 bars is about six months.
+    trend_lookback_bars=250,
+    trend_min_bars=60,
+    trend_ma_slow=150,
+    trend_slope_bars=120,
+    trend_high_lookback_bars=250,
 )
 
 # A 0.5-5 day pause just below the high after a sharp hourly run; shown as a hint only.
@@ -122,6 +142,13 @@ HOURLY_POWER_PLAY = SetupParams(
     breakout_lookback_bars=3,
     extended_pct=3.0,
     failed_pct=1.5,
+    trend_lookback_bars=150,
+    trend_min_bars=50,
+    trend_ma_fast=20,
+    trend_ma_slow=100,
+    trend_slope_bars=60,
+    trend_high_lookback_bars=150,
+    trend_max_below_high_pct=15.0,
 )
 
 DAILY_PRESETS: tuple[SetupParams, ...] = (DAILY_VCP, DAILY_POWER_PLAY)
@@ -135,6 +162,25 @@ class Swing:
     price: float
     kind: str  # "H" or "L"
     provisional: bool = False
+
+
+@dataclass(frozen=True)
+class PriorTrend:
+    """What the candles before the base looked like."""
+
+    bars: int
+    change_pct: float
+    slope_pct: float
+    ma_fast: float | None
+    ma_slow: float | None
+    ma_slow_slope_pct: float | None
+    below_high_pct: float | None
+    is_uptrend: bool
+    reasons: tuple[str, ...] = ()
+
+    @property
+    def label(self) -> str:
+        return "Up" if self.is_uptrend else "Not up"
 
 
 @dataclass(frozen=True)
@@ -165,10 +211,16 @@ class Base:
     pivot_date: pd.Timestamp
     stop: float
     is_vcp: bool
+    trend: PriorTrend | None = None
 
     @property
     def bars(self) -> int:
         return self.end_index - self.start_index
+
+    @property
+    def prior_trend_ok(self) -> bool:
+        """True when the base follows an established uptrend (or the gate is disabled)."""
+        return self.trend is None or self.trend.is_uptrend
 
     @property
     def depth_pct(self) -> float:
@@ -349,6 +401,105 @@ def is_vcp(contractions: Sequence[Contraction], params: SetupParams) -> bool:
     return True
 
 
+def _fitted_change_pct(close: np.ndarray) -> float:
+    """Total change implied by a log-linear fit across the window."""
+    if len(close) < 2 or np.any(close <= 0):
+        return 0.0
+    x = np.arange(len(close), dtype=float)
+    slope = float(np.polyfit(x, np.log(close), 1)[0])
+    return float((np.exp(slope * (len(close) - 1)) - 1) * 100)
+
+
+def _prior_trend(
+    df: pd.DataFrame,
+    start_index: int,
+    base_high: float,
+    params: SetupParams,
+) -> PriorTrend:
+    """Judge the move into the base.
+
+    A base is only interesting when it follows a genuine uptrend: the long moving average is
+    rising, price is above it and the left-side high is near the prior high. A 25% bounce inside
+    a falling market satisfies the old rally rule but not this one.
+    """
+    close = df["Close"].to_numpy(dtype=float)[: start_index + 1]
+    high = df["High"].to_numpy(dtype=float)[: start_index + 1]
+    if not params.require_prior_uptrend:
+        return PriorTrend(
+            bars=len(close),
+            change_pct=0.0,
+            slope_pct=0.0,
+            ma_fast=None,
+            ma_slow=None,
+            ma_slow_slope_pct=None,
+            below_high_pct=None,
+            is_uptrend=True,
+        )
+
+    bars = min(len(close), params.trend_lookback_bars)
+    if bars < params.trend_min_bars:
+        return PriorTrend(
+            bars=bars,
+            change_pct=0.0,
+            slope_pct=0.0,
+            ma_fast=None,
+            ma_slow=None,
+            ma_slow_slope_pct=None,
+            below_high_pct=None,
+            is_uptrend=False,
+            reasons=("not enough pre-base history",),
+        )
+
+    window = close[-bars:]
+    change_pct = (window[-1] / window[0] - 1) * 100 if window[0] > 0 else 0.0
+    slope_pct = _fitted_change_pct(window)
+
+    series = pd.Series(close)
+    fast_series = series.rolling(params.trend_ma_fast).mean()
+    slow_series = series.rolling(params.trend_ma_slow).mean()
+    ma_fast = float(fast_series.iloc[-1]) if pd.notna(fast_series.iloc[-1]) else None
+    ma_slow = float(slow_series.iloc[-1]) if pd.notna(slow_series.iloc[-1]) else None
+
+    reference_ma = ma_slow if ma_slow is not None else ma_fast
+    reference_series = slow_series if ma_slow is not None else fast_series
+    reference_period = params.trend_ma_slow if ma_slow is not None else params.trend_ma_fast
+    # Never look further back than the reference MA has valid observations.
+    slope_bars = min(params.trend_slope_bars, max(0, len(series) - reference_period))
+    ma_slope_pct: float | None = None
+    if reference_ma is not None and slope_bars > 0:
+        previous = reference_series.iloc[-1 - slope_bars]
+        if pd.notna(previous) and previous > 0:
+            ma_slope_pct = float((reference_ma / previous - 1) * 100)
+
+    high_start = max(0, start_index + 1 - params.trend_high_lookback_bars)
+    prior_high = float(high[high_start:].max())
+    below_high_pct = (prior_high / base_high - 1) * 100 if base_high > 0 else None
+
+    price = float(close[-1])
+    reasons: list[str] = []
+    if slope_pct < params.trend_min_slope_pct:
+        reasons.append("prior trend flat or down")
+    tolerance = 1 - params.trend_ma_tolerance_pct / 100
+    if reference_ma is not None and price < reference_ma * tolerance:
+        reasons.append("base high below long MA")
+    if ma_slope_pct is None or ma_slope_pct < params.trend_min_ma_slope_pct:
+        reasons.append("long MA not rising")
+    if below_high_pct is not None and below_high_pct > params.trend_max_below_high_pct:
+        reasons.append("too far below prior high")
+
+    return PriorTrend(
+        bars=bars,
+        change_pct=float(change_pct),
+        slope_pct=float(slope_pct),
+        ma_fast=ma_fast,
+        ma_slow=ma_slow,
+        ma_slow_slope_pct=ma_slope_pct,
+        below_high_pct=below_high_pct,
+        is_uptrend=not reasons,
+        reasons=tuple(reasons),
+    )
+
+
 def analyze_base(df: pd.DataFrame, params: SetupParams) -> Base | None:
     """Find the consolidation that ends at the last bar of ``df`` (no lookahead)."""
     n = len(df)
@@ -372,6 +523,10 @@ def analyze_base(df: pd.DataFrame, params: SetupParams) -> Base | None:
         and high[swing.index] >= suffix_high[swing.index]
     ]
 
+    # If every candidate fails the prior-trend gate, keep the oldest one so the dashboard can
+    # still show it as *Forming* with the reason, instead of silently dropping the chart.
+    rejected: Base | None = None
+
     # Oldest valid left-side high first: it spans the full base and all its contractions.
     for position in candidates:
         start = swings[position]
@@ -394,7 +549,7 @@ def analyze_base(df: pd.DataFrame, params: SetupParams) -> Base | None:
         pivot = confirmed_highs[-1] if confirmed_highs else start
         stop = float(low[pivot.index + 1 :].min()) if pivot.index < n - 1 else base_low
 
-        return Base(
+        base = Base(
             start_index=i0,
             end_index=n - 1,
             start_date=df.index[i0],
@@ -406,9 +561,14 @@ def analyze_base(df: pd.DataFrame, params: SetupParams) -> Base | None:
             pivot_date=df.index[pivot.index],
             stop=stop,
             is_vcp=is_vcp(contractions, params),
+            trend=_prior_trend(df, i0, start.price, params),
         )
+        if not base.prior_trend_ok:
+            rejected = rejected or base
+            continue
+        return base
 
-    return None
+    return rejected
 
 
 def _volume_dryup(volume: np.ndarray, params: SetupParams) -> float | None:
@@ -453,15 +613,24 @@ def score_setup(result: SetupResult) -> int:
     if base.shakeout is not None:
         score += 5
     score += 5 if base.depth_pct <= 10 else 3 if base.depth_pct <= 15 else 0
+    if base.trend is not None and base.trend.is_uptrend:
+        score += min(max(base.trend.slope_pct, 0) / 50, 1.0) * 5
     return int(round(min(score, 100)))
 
 
 def detect_setup(df: pd.DataFrame, params: SetupParams = DAILY_VCP) -> SetupResult:
     """Classify the current state of ``df`` (OHLCV, oldest first) for one setup preset."""
     df = df.dropna(subset=["High", "Low", "Close"])
+    # Keep enough candles before the oldest possible base start to judge the prior trend.
+    trend_context = max(
+        params.rally_max_bars,
+        params.trend_lookback_bars,
+        params.trend_high_lookback_bars,
+        params.trend_ma_slow + params.trend_slope_bars,
+    )
     history_bars = (
         params.base_max_bars
-        + params.rally_max_bars
+        + trend_context
         + params.breakout_lookback_bars
         + 2 * params.swing_order
         + 10
@@ -482,7 +651,7 @@ def detect_setup(df: pd.DataFrame, params: SetupParams = DAILY_VCP) -> SetupResu
     for b in range(first_check, n):
         prior = df.iloc[:b]
         base = analyze_base(prior, params)
-        if base is None or not base.is_vcp:
+        if base is None or not base.is_vcp or not base.prior_trend_ok:
             continue
         if close[b] <= base.pivot or close[b - 1] > base.pivot:
             continue
@@ -525,7 +694,12 @@ def detect_setup(df: pd.DataFrame, params: SetupParams = DAILY_VCP) -> SetupResu
 
     pct_from_pivot = (last_close / base.pivot - 1) * 100
     # Above the pivot without a crossing in the lookback window means the breakout is stale.
-    ready = base.is_vcp and -params.pivot_proximity_pct <= pct_from_pivot <= 0
+    near_pivot = -params.pivot_proximity_pct <= pct_from_pivot <= 0
+    ready = base.is_vcp and base.prior_trend_ok and near_pivot
+    notes: list[str] = []
+    if base.trend is not None and not base.trend.is_uptrend:
+        reasons = ", ".join(base.trend.reasons)
+        notes.append(f"prior trend not up: {reasons}")
     return _with_score(
         SetupResult(
             stage=Stage.READY if ready else Stage.FORMING,
@@ -534,6 +708,7 @@ def detect_setup(df: pd.DataFrame, params: SetupParams = DAILY_VCP) -> SetupResu
             volume_dryup=_volume_dryup(volume, params),
             tightness_pct=_tightness(df, params),
             pct_from_pivot=pct_from_pivot,
+            notes=tuple(notes),
         )
     )
 

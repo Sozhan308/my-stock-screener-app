@@ -36,6 +36,7 @@ const VIEWS: { id: View; label: string; stages: string | null }[] = [
 
 const SETUP_RULES: Record<Timeframe, string[]> = {
   daily: [
+    "Prior trend: rising long MA, positive 1-year slope, base near the prior high",
     "VCP: ≥25% rally within 3 months into the base",
     "VCP: base 3 weeks – 12 months, ≤20% deep",
     "Power play: ≥25% run within 8 weeks, 2–15 day pause ≤10% deep",
@@ -44,6 +45,7 @@ const SETUP_RULES: Record<Timeframe, string[]> = {
     "Breakout: close above pivot; volume ≥1.5× 50-bar average",
   ],
   "4h": [
+    "Prior trend: rising long MA, positive 6-month slope, base near the prior high",
     "≥15% rally within 60 bars (~30 days) into the base",
     "Base 8 – 150 bars (4 – 75 days), ≤15% deep",
     "Pullbacks tighten from the deepest one; lows rise (shakeouts allowed)",
@@ -178,6 +180,22 @@ function SetupScore({ value }: { value: number | null }) {
   if (typeof value !== "number" || value <= 0) return <span className="setup-score">-</span>;
   const tier = value >= 80 ? "high" : value >= 60 ? "mid" : "low";
   return <span className={`setup-score ${tier}`}>{value}</span>;
+}
+
+function PriorTrendTag({ stock }: { stock: Stock }) {
+  const label = stock["Prior Trend"];
+  if (!label) return <span className="muted">-</span>;
+  const up = label === "Up";
+  const details = [
+    `1Y fitted trend ${signed(stock["Prior Trend %"])}`,
+    `long MA slope ${signed(stock["Long MA Slope %"], 2)}`,
+    `${format(stock["Below Prior High %"], 1)}% below the prior high`,
+  ].join(" · ");
+  return (
+    <span className={`trend-tag ${up ? "up" : "not-up"}`} title={details}>
+      {up ? "Up" : "Not up"}
+    </span>
+  );
 }
 
 function App() {
@@ -587,9 +605,11 @@ function App() {
           1H power play (≥8% run, 4–35 bar pause ≤5% deep) is ready or breaking out — a hint
           only · <b>SO</b> = shakeout in the base.
           <br />
-          Liquid = 50-day average traded value ≥ ₹5 Cr and price ≥ ₹30. Setup score (0–100)
-          rewards tightening pullbacks, a tight final contraction, volume dry-up, a strong
-          prior rally, proximity to the pivot and shakeouts.
+          Liquid = 50-day average traded value ≥ ₹5 Cr and price ≥ ₹30. The prior-trend gate
+          rejects a base that follows a falling long MA or a flat/choppy range; a valid base is
+          *Forming* (not Ready/Breakout) and carries the reason in its notes. Setup score
+          (0–100) rewards tightening pullbacks, a tight final contraction, volume dry-up, a
+          strong prior rally, proximity to the pivot and shakeouts.
         </div>
       </section>
 
@@ -766,6 +786,7 @@ function App() {
                   <SortHeader label="Risk" sortKey="risk" sort={sort} onSort={toggleSort} />
                   <th>Pullbacks %</th>
                   <th>Base</th>
+                  <th>Prior trend</th>
                   <SortHeader label="Trend" sortKey="trend" sort={sort} onSort={toggleSort} />
                   <SortHeader label="RS" sortKey="rs" sort={sort} onSort={toggleSort} />
                   <th>Price</th>
@@ -831,6 +852,9 @@ function App() {
                       {stock["Base Bars"] != null
                         ? `${stock["Base Bars"]} bars · ${format(stock["Base Depth %"], 1)}%`
                         : "-"}
+                    </td>
+                    <td>
+                      <PriorTrendTag stock={stock} />
                     </td>
                     <td>
                       <span className={`score score-${stock.Score}`}>
@@ -921,6 +945,31 @@ function App() {
                 <strong>{selected["Risk %"] != null ? `${format(selected["Risk %"], 1)}%` : "-"}</strong>
               </div>
               <div><span>Prior rally</span><strong>{signed(selected["Prior Rally %"])}</strong></div>
+              <div>
+                <span>Prior trend (fitted)</span>
+                <strong>
+                  {selected["Prior Trend"] ?? "-"}
+                  {selected["Prior Trend %"] != null
+                    ? ` · ${signed(selected["Prior Trend %"])}`
+                    : ""}
+                </strong>
+              </div>
+              <div>
+                <span>Long MA slope</span>
+                <strong>
+                  {selected["Long MA Slope %"] != null
+                    ? signed(selected["Long MA Slope %"], 2)
+                    : "-"}
+                </strong>
+              </div>
+              <div>
+                <span>Below prior high</span>
+                <strong>
+                  {selected["Below Prior High %"] != null
+                    ? `${format(selected["Below Prior High %"], 1)}%`
+                    : "-"}
+                </strong>
+              </div>
               <div><span>Base start</span><strong>{selected["Base Start"] ?? "-"}</strong></div>
               <div>
                 <span>Base length / depth</span>
